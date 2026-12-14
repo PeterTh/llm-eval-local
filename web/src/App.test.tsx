@@ -129,6 +129,21 @@ describe("explorer routing", () => {
     expect(await screen.findByRole("heading", { name: "Estimated API cost unavailable" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Termination evidence/ })).toHaveAttribute("href", "https://example.test/protocol.json");
   });
+  it("labels an exhausted generation budget without calling it a model-caused process termination", async () => {
+    const { runsFixture, costDatasetFixture } = await import("./test/fixtures");
+    const runs = structuredClone(runsFixture);
+    const costDataset = structuredClone(costDatasetFixture);
+    const costRun = costDataset.runs.find((run) => run.id === runs[0]!.id)!;
+    Object.assign(costRun, { inputTokens: null, cachedInputTokens: null, outputTokens: null, totalTokens: null, estimatedCostUsd: null });
+    runs[0]!.generationTermination = { outcome: "generation_timeout", reason: "budget_timeout", usageComplete: false,
+      partialTotalTokens: 479884, evidenceSha256: "b".repeat(64), evidenceUrl: "https://example.test/observations.jsonl" };
+    await renderApp(`/run/${encodeURIComponent(runs[0]!.id)}`, { runs, costDataset });
+    expect(await screen.findByText("Generation time limit reached.")).toBeInTheDocument();
+    expect(screen.getByText(/four-hour task budget/)).toHaveTextContent("original output was retained without restarting");
+    expect(screen.queryByText(/Model-caused termination/)).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Estimated API cost unavailable" })).toBeInTheDocument();
+    expect(screen.getByText(/Usage is incomplete/)).toHaveTextContent("479,884");
+  });
   it("labels a recovered generation duration separately from benchmark timing", async () => {
     const { runsFixture } = await import("./test/fixtures");
     const runs = structuredClone(runsFixture);

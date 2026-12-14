@@ -171,6 +171,33 @@ class ExactTokenCostTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Incomplete usage"):
             combined.aggregate(complete.assign(token_usage_complete=False))
 
+    def test_ember_regular_prices_match_independent_native_request_totals(self):
+        totals = self.frame.assign(model="muse-ember-1.1-oc-medium",
+            input_tokens=333_901_083, cached_tokens=322_185_976,
+            output_tokens=6_287_324, total_tokens=340_188_407)
+        row = combined.aggregate(totals).iloc[0]
+        self.assertAlmostEqual(3.664992842, row.estimated_cost_usd_per_run, places=10)
+        self.assertAlmostEqual(0.01673512713242009, row.estimated_cost_usd_per_run / 219,
+                               places=12)
+        self.assertEqual("2026-12-13", row.pricing_as_of)
+        self.assertEqual("meta/standard", row.pricing_provider_tag)
+        self.assertTrue(pd.isna(row.request_input_threshold_tokens))
+
+    def test_ember_budget_timeout_retains_score_without_fabricating_full_cost(self):
+        complete = self.frame.assign(model="muse-ember-1.1-oc-medium", token_usage_complete=True)
+        incomplete = self.frame.assign(model="muse-ember-1.1-oc-medium", overall_score=9,
+            token_usage_complete=False, input_tokens=float("nan"), cached_tokens=float("nan"),
+            output_tokens=float("nan"), total_tokens=float("nan"),
+            partial_token_counts='{"total_tokens":479884}', generation_failure_reason="budget_timeout")
+        row = combined.aggregate(pd.concat([complete, incomplete], ignore_index=True)).iloc[0]
+        self.assertEqual(2, row.score_run_count)
+        self.assertEqual(1, row.cost_run_count)
+        self.assertEqual(8, row.mean_overall_score)
+        self.assertAlmostEqual((20 * 0.07 + 80 * 0.002 + 10 * 0.35) / 1_000_000,
+                               row.estimated_cost_usd_per_run)
+        with self.assertRaisesRegex(ValueError, "Incomplete usage"):
+            combined.aggregate(complete.assign(token_usage_complete=False))
+
     def test_beam_uses_frozen_comparison_rates_not_the_free_promotion(self):
         totals = self.frame.assign(model="beam-1.0-oc-medium",
             input_tokens=39_500_880, cached_tokens=29_452_416,

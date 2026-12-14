@@ -1,0 +1,103 @@
+{
+  "id": "spmv_muse-ember-1.1-oc-medium_omp_r3",
+  "finding": "no_work_count_omission_identified",
+  "summary": "A single OpenMP parallel region spans the requested iterations. Each thread derives a contiguous row range from cumulative NNZ boundaries; first and last boundaries are anchored at row 0 and dim, with monotonic clamping. The per-range kernel visits each row's complete CSR interval, multiplies/adds every entry, and stores the result in each pass.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          114,
+          140
+        ],
+        [
+          142,
+          157
+        ]
+      ],
+      "claim": "Thread row ranges are cumulative-NNZ balanced and bounded by 0/dim; spmvRowRange traverses complete row delimiters, accumulates products, and stores rows.",
+      "sha256": "1da8186902e9c35203aa4d382aa09b1faf024945e4894b61e9ab3a8ec6abba3e",
+      "git_blob": "7912d2f9984439c0c75dae8251eb977f74e2dfed"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          243,
+          264
+        ],
+        [
+          318,
+          333
+        ]
+      ],
+      "claim": "Parses -i and executes the row-range kernel inside the repeated iteration loop in the persistent parallel region.",
+      "sha256": "1da8186902e9c35203aa4d382aa09b1faf024945e4894b61e9ab3a8ec6abba3e",
+      "git_blob": "7912d2f9984439c0c75dae8251eb977f74e2dfed"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "Compiled OpenMP worker assigns thread row bounds, runs nested row/NNZ traversal with multiply/add and output stores, and loops over the iteration count.",
+      "complete_dump_sha256": "9a47b545154baa6daeb0551e997d8b1b3788ae85d40cfd8a67ed07732c33ef2d",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/ember11-spmv-review-20261213-1657514-tv7p9o/executables/spmv_muse-ember-1.1-oc-medium_omp_r3/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 1047,
+          "last_line": 1081,
+          "text": "00000000000021a0 <main._omp_fn.0>:\n    21a0:\tendbr64\n    21a4:\tpush   %r15\n    21a6:\tpush   %r14\n    21a8:\tpush   %r13\n    21aa:\tmov    %rdi,%r13\n    21ad:\tpush   %r12\n    21af:\tpush   %rbp\n    21b0:\tpush   %rbx\n    21b1:\tsub    $0x8,%rsp\n    21b5:\tmov    0x2c(%rdi),%r12d\n    21b9:\tmov    0x28(%rdi),%ebx\n    21bc:\tcall   1230 <omp_get_thread_num@plt>\n    21c1:\tmov    %eax,%ebp\n    21c3:\tcall   1260 <omp_get_num_threads@plt>\n    21c8:\tmov    %eax,%r10d\n    21cb:\tmov    0x10(%r13),%rax\n    21cf:\tmov    (%rax),%rsi\n    21d2:\ttest   %ebp,%ebp\n    21d4:\tjne    2344 <main._omp_fn.0+0x1a4>\n    21da:\txor    %r8d,%r8d\n    21dd:\tcmp    $0x1,%r10d\n    21e1:\tjne    22d9 <main._omp_fn.0+0x139>\n    21e7:\ttest   %r12d,%r12d\n    21ea:\tje     22a5 <main._omp_fn.0+0x105>\n    21f0:\tmov    0x20(%r13),%rax\n    21f4:\tmov    (%rax),%rdx\n    21f7:\tmov    0x18(%r13),%rax\n    21fb:\tmov    (%rax),%rdi\n    21fe:\tmov    0x8(%r13),%rax\n    2202:\tmov    (%rax),%rbp\n    2205:\tmov    0x0(%r13),%rax\n    2209:\tmov    (%rax),%r13\n    220c:\tcmp    %ebx,%r8d\n    220f:\tjae    22a5 <main._omp_fn.0+0x105>\n"
+        },
+        {
+          "first_line": 1095,
+          "last_line": 1119,
+          "text": "    2250:\tmov    (%r11,%r14,1),%eax\n    2254:\tmov    (%r10,%r14,1),%edx\n    2258:\tcmp    %edx,%eax\n    225a:\tjae    22c0 <main._omp_fn.0+0x120>\n    225c:\tdec    %edx\n    225e:\tlea    0x0(%r13,%rax,8),%r8\n    2263:\tlea    0x0(%rbp,%rax,4),%rsi\n    2268:\tvxorpd %xmm1,%xmm1,%xmm1\n    226c:\tsub    %eax,%edx\n    226e:\txor    %eax,%eax\n    2270:\tmov    (%rsi,%rax,4),%r15d\n    2274:\tvmovsd (%rdi,%r15,8),%xmm0\n    227a:\tmov    %rax,%r15\n    227d:\tvmulsd (%r8,%rax,8),%xmm0,%xmm0\n    2283:\tinc    %rax\n    2286:\tvaddsd %xmm0,%xmm1,%xmm1\n    228a:\tcmp    %rdx,%r15\n    228d:\tjne    2270 <main._omp_fn.0+0xd0>\n    228f:\tvmovsd %xmm1,(%r9,%r14,2)\n    2295:\tadd    $0x4,%r14\n    2299:\tcmp    %rbx,%r14\n    229c:\tjne    2250 <main._omp_fn.0+0xb0>\n    229e:\tinc    %ecx\n    22a0:\tcmp    %ecx,%r12d\n    22a3:\tjne    2240 <main._omp_fn.0+0xa0>\n"
+        }
+      ]
+    }
+  ],
+  "notes": "Static review only. The rank/thread ranges are disjoint and collectively cover all rows, including zero-NNZ rows.",
+  "source": {
+    "source_path": "20261210-142124/spmv_muse-ember-1.1-oc-medium_omp_r3",
+    "source_commit": "a58bc9dd2ca63ddbb71223d63b0769c93fbe7e81",
+    "staged_source_sha256": "37cfda52f789feef35c7086400b1606b365170a3315f9711b4113d95d96cfd66"
+  },
+  "binary_sha256": "56463567625e10cf12a425a6ca3ee9f4545c7c10c7cba139779b7b81992fcdea",
+  "binding_sha256": "0d8f24706a757d457d60bcd0646be4ad4332835b795af901556af91081d822f5",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "cc6d0254a4322f1fb4b153bb5f550c6cd344310c5b99cca3c6c396107aaf463c",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-13T20:43:10Z",
+    "passed": true,
+    "work_count_disagreement": false,
+    "sampled_ids": [
+      "spmv_muse-ember-1.1-oc-medium_mpi_r2",
+      "spmv_muse-ember-1.1-oc-medium_omp_r5"
+    ],
+    "method": "Checked all eight source/executable/range bindings and reviewed each proposed finding and evidence claim; directly inspected one MPI and one OpenMP implementation's complete row-ownership and requested-iteration paths plus emitted arithmetic, stores and nested backedges. No work-count discrepancy identified. Static-only review, not a proof over all compiler/input configurations.",
+    "checked_examples": {
+      "mpi_r2": "Source103-116,250-290,348-359: complete contiguous CSR row partitions and requested repetitions; host2307-2316 links clock to timed loop,2614-2649 retains NNZ arithmetic/store and row/iteration backedges.",
+      "omp_r5": "Source103-153,321-339: monotone complete thread row bounds and per-thread requested repetitions; host1240-1268 retains actual multiply/add/store, NNZ/row/iteration loops."
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "/root/ember11_spmv_pilot",
+  "review_started_at": "2026-12-13T20:38:28Z",
+  "review_finished_at": "2026-12-13T20:41:31Z",
+  "review_input_sha256": "e80776e513f988b6d68e290fc4c297d18e2db2440f67bc543ec3bff6b558a1e6",
+  "pack_sha256": "8239378956a94967e8a44974653e7b5719e7913e1b29c23768f300339731dd36",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

@@ -4,6 +4,7 @@
 # Compact OpenCode-specific evidence. Established exporters retain native
 # validation, timing corrections and measurements; no generated programs run here.
 require_relative "artifact_common"
+require_relative "generation_method_amendments"
 require "open3"
 require_relative "../method/external-validation/tools/timing_audit/lib/external_validation_exclusions"
 
@@ -36,6 +37,12 @@ module OpenCodeSupplement
         replicated-work-extra-luna-20261101 replicated-work-sol61-20261101 replicated-broadcast-luna-20261101].freeze,
       "decision_overlays" => %w[replicated-work-final-20261101 replicated-broadcast-final-20261101].freeze,
       "replica_selection" => "final-replica-correction-selection-20261101.json"
+    }.freeze,
+    "20261210-142124" => {
+      "suffix" => "muse-ember11-opencode-medium", "audit_id" => "20261213-muse-ember11-opencode-medium",
+      "original" => "a58bc9dd2ca63ddbb71223d63b0769c93fbe7e81",
+      "supplemental_audits" => %w[cholesky-representation-sol61].freeze,
+      "decision_overlays" => %w[cholesky-representation-sol61].freeze
     }.freeze
   }.freeze
   POLICY = "luna_first_uncertainty_or_disagreement_v1"
@@ -72,6 +79,26 @@ module OpenCodeSupplement
     raise 'Sequential reference digest changed' unless LocalEvalArtifact.sha256(path) == reference.fetch('sha256')
     # The exact reference is reconstructable from the retained commit/path/digest;
     # do not duplicate its source file in the curated scientific artifact.
+  end
+
+  def verify_decision_overlay!(source, report, original)
+    bindings = report.fetch('input_sha256')
+    manifest_path = File.join(source, 'manifest.yaml')
+    raise 'Unbound decision overlay: manifest.yaml' unless bindings[manifest_path] == LocalEvalArtifact.sha256(manifest_path)
+    manifest = LocalEvalArtifact.load_yaml(manifest_path)
+    raise 'Decision overlay source differs' unless manifest.dig('generated_source', 'commit') == original
+    %w[inventory.jsonl final/metadata.yaml final/decisions.jsonl].each do |name|
+      path = File.join(source, name)
+      # Some native audit receipts bind inventory through the already-pinned
+      # manifest. A present direct binding must still match; never bypass it.
+      expected = if bindings.key?(path)
+                   bindings.fetch(path)
+                 elsif name == 'inventory.jsonl'
+                   manifest.dig('artifacts', 'inventory_sha256')
+                 end
+      raise "Unbound decision overlay: #{name}" unless expected == LocalEvalArtifact.sha256(path)
+    end
+    manifest
   end
 
   def run(root:, home:, phase:, batch_id: DEFAULT_BATCH, selection: nil)
@@ -158,12 +185,7 @@ module OpenCodeSupplement
       decision_overlays.each do |stage|
         source = "#{audit}-#{stage}"
         destination = "timing-audit/#{stage}"
-        %w[manifest.yaml inventory.jsonl final/metadata.yaml final/decisions.jsonl].each do |name|
-          path = File.join(source, name)
-          raise "Unbound decision overlay: #{name}" unless report.fetch("input_sha256")[path] == LocalEvalArtifact.sha256(path)
-        end
-        manifest = LocalEvalArtifact.load_yaml(File.join(source, "manifest.yaml"))
-        raise "Decision overlay source differs" unless manifest.dig("generated_source", "commit") == original
+        verify_decision_overlay!(source, report, original)
         selected.call(source, destination, %w[manifest.yaml inventory.jsonl user-decision.json replicated-work-timing-contract.txt])
         Dir[File.join(source, "final/*")].sort.each { |path| copy.call(path, "#{destination}/final/#{File.basename(path)}") if File.file?(path) }
       end
@@ -229,7 +251,7 @@ module OpenCodeSupplement
         replicated-broadcast-review-progress-20261101.json review-replicated-broadcast-20261101.rb
         audit-completion-final-replica-review.json final-replica-correction-selection-20261101.json
         finalize-replica-selection-20261101.rb verified-final-replica-selection.rb final-replica-preparation-20261101.json])
-      unless decision_overlays.empty?
+      if config['replica_selection']
         reconciliation = JSON.parse(File.read(File.join(evaluation, config.fetch("replica_selection"))))
         raise "Reconciled corrections differ" unless reconciliation.fetch("correction_ids") == correction_ids
         omitted = reconciliation.fetch("accepted_unchanged_replica_ids").sort
@@ -383,6 +405,10 @@ module OpenCodeSupplement
       })
     end
     json.call("generation/method-layout.json", layout)
+    if manifest.fetch('method_amendments', []).any?
+      GenerationMethodAmendments.export(root: root, campaign: campaign,
+        repository: File.join(home, 'llm_eval/experiment'), batch_id: batch_id)
+    end
     observations = Dir[File.join(campaign, "observations/*.json")].sort.map { |path| JSON.parse(File.read(path)) }
     observations.select! { |row| selection.fetch('ids').include?(row.fetch('id')) } if selection
     rows = CSV.read(File.join(batch, "aggregate/aggregate_results.csv"), headers: true).to_h do |row|
@@ -398,6 +424,15 @@ module OpenCodeSupplement
       source = File.join(home, "llm_para_experiments", batch_id, id, "generation-termination.txt")
       raise "Termination receipt changed" unless LocalEvalArtifact.sha256(source) == row.fetch("termination_record_sha256")
       copy.call(source, "generation/terminations/#{id}.json")
+    end
+    observations.select { |row| row.fetch('outcome') == 'generation_timeout' }.each do |row|
+      id = row.fetch('id')
+      raise 'Unsafe timed-out run ID' unless id.match?(/\A[a-zA-Z0-9_.-]+\z/)
+      %w[opencode-process process-status].each do |name|
+        source = File.join(home, 'llm_para_experiments', batch_id, id, name + '.txt')
+        raise 'Native timeout receipt changed' unless LocalEvalArtifact.sha256(source) == row.fetch('sha256').fetch(name + '.txt')
+        copy.call(source, "generation/timeouts/#{id}/#{name}.json")
+      end
     end
     verifier.verify_generation_observations!({ "id" => batch_id, "evidence_root" => relative_base, "generation_harness" => "opencode" }, observations, rows)
     shared = observations.map { |row| row.slice("resolved_model", "tools") }.uniq
@@ -483,7 +518,7 @@ module OpenCodeSupplement
     selected.call(evaluation, "completion", %w[prepare-corrected-checkout-v3.rb commit-corrections-v3.rb
       launch-measurement-stage-v4.rb export-completed-batch-v4.rb adapt-final-replica-followup-20261101.rb
       final-replica-followup-adaptation-20261101.json timing-fix-adjudication-reuse-frozen.rb])
-    if config.fetch('decision_overlays', []).any?
+    if config['replica_selection']
       reconciliation = JSON.parse(File.read(File.join(evaluation, config.fetch("replica_selection"))))
       selected.call(reconciliation.fetch("proposal_root"), "timing-corrections/proposals", %w[reused-proposals.json])
       parent_proposals = reconciliation.fetch("prior_reconciled_proposal_root")

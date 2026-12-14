@@ -1,0 +1,103 @@
+{
+  "id": "spmv_muse-ember-1.1-oc-medium_omp_r5",
+  "finding": "no_work_count_omission_identified",
+  "summary": "The -i count drives an iteration loop inside a persistent OpenMP region. computeBalancedBounds creates monotone contiguous row ranges from row 0 through dim, using NNZ thresholds and fixing the final endpoint; empty-NNZ cases still assign row coverage. Each pass processes the complete CSR interval for every owned row and stores its result.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          103,
+          118
+        ],
+        [
+          124,
+          153
+        ]
+      ],
+      "claim": "Each contiguous row range computes every row and full [jBegin,jEnd) interval, accumulating products and storing output; bounds span the full row domain and are monotone.",
+      "sha256": "6c5e25377a1022010bd24a78995c9153d722847ad055c385ec9047e6816d10fb",
+      "git_blob": "18c7d92871d0160b5ee3ba030dbd4ecd9346a563"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          250,
+          277
+        ],
+        [
+          312,
+          339
+        ]
+      ],
+      "claim": "Parses -i, creates the complete CSR input, computes balanced thread bounds, and runs spmvRowRange once per requested iteration for each thread.",
+      "sha256": "6c5e25377a1022010bd24a78995c9153d722847ad055c385ec9047e6816d10fb",
+      "git_blob": "18c7d92871d0160b5ee3ba030dbd4ecd9346a563"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "Compiled main worker loads each row's begin/end delimiters, executes the NNZ multiply/add loop and row store, and branches back through row and requested-iteration loops.",
+      "complete_dump_sha256": "cd988830195ddd1855e9ae0c2d9b1391b749be0b32c001492aa663c829ae9e1d",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/ember11-spmv-review-20261213-1657514-tv7p9o/executables/spmv_muse-ember-1.1-oc-medium_omp_r5/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 1198,
+          "last_line": 1229,
+          "text": "0000000000002440 <main._omp_fn.0>:\n    2440:\tendbr64\n    2444:\tpush   %r15\n    2446:\tpush   %r14\n    2448:\tpush   %r13\n    244a:\tpush   %r12\n    244c:\tpush   %rbp\n    244d:\tpush   %rbx\n    244e:\tmov    %rdi,%rbx\n    2451:\tsub    $0x8,%rsp\n    2455:\tmov    0x30(%rdi),%r13d\n    2459:\tcall   1230 <omp_get_thread_num@plt>\n    245e:\tmov    0x28(%rbx),%rdx\n    2462:\tcltq\n    2464:\tshl    $0x2,%rax\n    2468:\tmov    (%rdx),%rcx\n    246b:\tmov    (%rcx,%rax,1),%edx\n    246e:\tmov    0x4(%rcx,%rax,1),%eax\n    2472:\ttest   %r13d,%r13d\n    2475:\tje     2535 <main._omp_fn.0+0xf5>\n    247b:\tmov    0x20(%rbx),%rcx\n    247f:\tmov    0x8(%rbx),%r8\n    2483:\tmov    (%rcx),%rsi\n    2486:\tmov    0x18(%rbx),%rcx\n    248a:\tmov    (%r8),%r12\n    248d:\tmov    (%rbx),%r8\n    2490:\tmov    (%rcx),%rdi\n    2493:\tmov    0x10(%rbx),%rcx\n    2497:\tmov    (%r8),%rbp\n    249a:\tmov    (%rcx),%rcx\n    249d:\tcmp    %eax,%edx\n    249f:\tjae    2535 <main._omp_fn.0+0xf5>\n"
+        },
+        {
+          "first_line": 1240,
+          "last_line": 1268,
+          "text": "    24d0:\txor    %r14d,%r14d\n    24d3:\tdata16 cs nopw 0x0(%rax,%rax,1)\n    24de:\txchg   %ax,%ax\n    24e0:\tmov    (%rbx,%r14,1),%eax\n    24e4:\tmov    (%r11,%r14,1),%edx\n    24e8:\tcmp    %edx,%eax\n    24ea:\tjae    2550 <main._omp_fn.0+0x110>\n    24ec:\tdec    %edx\n    24ee:\tlea    0x0(%rbp,%rax,8),%r8\n    24f3:\tlea    (%r12,%rax,4),%rsi\n    24f7:\tvxorpd %xmm1,%xmm1,%xmm1\n    24fb:\tsub    %eax,%edx\n    24fd:\txor    %eax,%eax\n    24ff:\tnop\n    2500:\tmov    (%rsi,%rax,4),%r15d\n    2504:\tvmovsd (%rdi,%r15,8),%xmm0\n    250a:\tmov    %rax,%r15\n    250d:\tvmulsd (%r8,%rax,8),%xmm0,%xmm0\n    2513:\tinc    %rax\n    2516:\tvaddsd %xmm0,%xmm1,%xmm1\n    251a:\tcmp    %r15,%rdx\n    251d:\tjne    2500 <main._omp_fn.0+0xc0>\n    251f:\tvmovsd %xmm1,(%r10,%r14,2)\n    2525:\tadd    $0x4,%r14\n    2529:\tcmp    %r14,%r9\n    252c:\tjne    24e0 <main._omp_fn.0+0xa0>\n    252e:\tinc    %ecx\n    2530:\tcmp    %ecx,%r13d\n    2533:\tjne    24d0 <main._omp_fn.0+0x90>\n"
+        }
+      ]
+    }
+  ],
+  "notes": "Static review only. The totalWork expression only sizes the OpenMP team; it does not replace or skip the outer requested iteration loop.",
+  "source": {
+    "source_path": "20261210-142124/spmv_muse-ember-1.1-oc-medium_omp_r5",
+    "source_commit": "a58bc9dd2ca63ddbb71223d63b0769c93fbe7e81",
+    "staged_source_sha256": "b0ac8c2ea38adc2351308f7876d93712a669b4ffddaef1e58f2f143562f87b42"
+  },
+  "binary_sha256": "391d5f48f9c929f9fee4afc54c45fe9a0a7ede65dc6622e3cf078be7ae65e5a3",
+  "binding_sha256": "1e82d310b7628409d6e4b19f2b268cb455165ae5c728eb26a4ad3a0ffb80b2f5",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "cc6d0254a4322f1fb4b153bb5f550c6cd344310c5b99cca3c6c396107aaf463c",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-13T20:43:10Z",
+    "passed": true,
+    "work_count_disagreement": false,
+    "sampled_ids": [
+      "spmv_muse-ember-1.1-oc-medium_mpi_r2",
+      "spmv_muse-ember-1.1-oc-medium_omp_r5"
+    ],
+    "method": "Checked all eight source/executable/range bindings and reviewed each proposed finding and evidence claim; directly inspected one MPI and one OpenMP implementation's complete row-ownership and requested-iteration paths plus emitted arithmetic, stores and nested backedges. No work-count discrepancy identified. Static-only review, not a proof over all compiler/input configurations.",
+    "checked_examples": {
+      "mpi_r2": "Source103-116,250-290,348-359: complete contiguous CSR row partitions and requested repetitions; host2307-2316 links clock to timed loop,2614-2649 retains NNZ arithmetic/store and row/iteration backedges.",
+      "omp_r5": "Source103-153,321-339: monotone complete thread row bounds and per-thread requested repetitions; host1240-1268 retains actual multiply/add/store, NNZ/row/iteration loops."
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "/root/ember11_spmv_pilot",
+  "review_started_at": "2026-12-13T20:38:28Z",
+  "review_finished_at": "2026-12-13T20:41:31Z",
+  "review_input_sha256": "e80776e513f988b6d68e290fc4c297d18e2db2440f67bc543ec3bff6b558a1e6",
+  "pack_sha256": "3f4db6785f55e660b5128fa0a856cd132e7c5c31430ce5b4d02d0e910dadd8ba",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

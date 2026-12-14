@@ -157,7 +157,9 @@ export function RunDetailView() {
             It excludes wrapper setup and teardown; the wrapper exit status is unknown. <a href={run.generationTimeRecovery.evidenceUrl} target="_blank" rel="noreferrer">Recovery evidence ↗</a>
           </p>}
           {run.generationTermination && <p>
-            {run.generationTermination.reason === "model_protocol_failure"
+            {run.generationTermination.outcome === "generation_timeout"
+              ? <><strong>Generation time limit reached.</strong> The agent exhausted its four-hour task budget.</>
+              : run.generationTermination.reason === "model_protocol_failure"
               ? <><strong>Model-caused protocol failure.</strong> The session ended with a provider prompt-rendering error after malformed model-generated tool arguments.</>
               : <><strong>Model-caused termination.</strong> A generated shell command terminated the agent process.</>}
             {" "}The original output was retained without restarting; validation and benchmarking evaluate that program independently.

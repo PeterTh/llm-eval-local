@@ -1,0 +1,188 @@
+{
+  "id": "spmv_muse-ember-1.1-oc-medium_hybrid_r2",
+  "finding": "no_work_count_omission_identified",
+  "summary": "The input-derived CSR ends at nItems; contiguous row boundaries partition rows from 0 through numRows, and the matching nnz delimiters partition the full [0,nItems) storage across ranks. Each rank rebases its CSR pointers and dispatches a selected row-per-thread or warp-per-row kernel on every timed iteration. Both emitted variants retain row-bounded NNZ accumulation, reduction as needed, and a row result store. The pre-timer warm-up is separate from the repeated timed launch loop.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          73,
+          96
+        ],
+        [
+          312,
+          313
+        ]
+      ],
+      "claim": "Root constructs CSR row delimiters with the terminal delimiter equal to n; nItems is derived from the requested matrix dimensions and sparsity.",
+      "sha256": "3f92db6a2ef75573fd31e1f5d9988d44fddd4594ea97870d4e36c3654b0b982d",
+      "git_blob": "7838f4ebd2252f8d5d4b50c4b9fcff16cfab4dc2"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          346,
+          367
+        ],
+        [
+          388,
+          394
+        ]
+      ],
+      "claim": "Rank rowStarts begin at row 0 and end at numRows; each rank takes adjacent row and nnz intervals, with the final nnz endpoint fixed to nItems64, and local row pointers are rebased to its local nnz base.",
+      "sha256": "3f92db6a2ef75573fd31e1f5d9988d44fddd4594ea97870d4e36c3654b0b982d",
+      "git_blob": "7838f4ebd2252f8d5d4b50c4b9fcff16cfab4dc2"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          106,
+          145
+        ],
+        [
+          147,
+          168
+        ],
+        [
+          456,
+          468
+        ]
+      ],
+      "claim": "Each kernel accumulates the CSR range for its owned row and writes its sum; launchSpmv selects a kernel for the rank slice. One launch is synchronized before timing, then launchSpmv is called inside the iterations loop.",
+      "sha256": "3f92db6a2ef75573fd31e1f5d9988d44fddd4594ea97870d4e36c3654b0b982d",
+      "git_blob": "7838f4ebd2252f8d5d4b50c4b9fcff16cfab4dc2"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "A launch followed by stream synchronization occurs before the barrier/timer; after the timer begins, the repeated launchSpmv call is inside a counter-controlled loop whose backedge returns to the launch.",
+      "complete_dump_sha256": "0d5e481e2fca7b39bfeb76438c34e57275f9e8e5768b24c5a91d6f304c63a48e",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/ember11-spmv-review-20261213-1657514-tv7p9o/executables/spmv_muse-ember-1.1-oc-medium_hybrid_r2/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 1717,
+          "last_line": 1729,
+          "text": "    3cdf:\tpush   -0x698(%rbp)\n    3ce5:\tmov    -0x6d0(%rbp),%r9d\n    3cec:\tpush   %r13\n    3cee:\tmov    -0x670(%rbp),%r8\n    3cf5:\tmov    -0x678(%rbp),%rcx\n    3cfc:\tmov    -0x680(%rbp),%rdx\n    3d03:\tmov    -0x688(%rbp),%rsi\n    3d0a:\tmov    -0x690(%rbp),%rdi\n    3d11:\tcall   5900 <launchSpmv(double const*, unsigned int const*, unsigned int const*, double const*, double*, unsigned int, unsigned long, CUstream_st*)>\n    3d16:\tpop    %r15\n    3d18:\tmov    -0x698(%rbp),%rdi\n    3d1f:\tpop    %rax\n    3d20:\tcall   2520 <cudaStreamSynchronize@plt>\n"
+        },
+        {
+          "first_line": 1749,
+          "last_line": 1778,
+          "text": "    3d75:\tlea    0x84c4(%rip),%rdi        # c240 <ompi_mpi_comm_world@@Base>\n    3d7c:\tcall   2490 <MPI_Barrier@plt>\n    3d81:\tcmpl   $0x0,-0x6dc(%rbp)\n    3d88:\tjne    3d9d <main+0x150d>\n    3d8a:\tlea    0x3ea4(%rip),%rsi        # 7c35 <_IO_stdin_used+0xc35>\n    3d91:\tmov    $0x2,%edi\n    3d96:\txor    %eax,%eax\n    3d98:\tcall   23a0 <__printf_chk@plt>\n    3d9d:\tcall   23c0 <std::chrono::_V2::system_clock::now()@plt>\n    3da2:\txor    %ebx,%ebx\n    3da4:\tcmpl   $0x0,-0x6c8(%rbp)\n    3dab:\tmov    %rax,-0x740(%rbp)\n    3db2:\tje     3e07 <main+0x1577>\n    3db4:\tdata16 cs nopw 0x0(%rax,%rax,1)\n    3dbf:\tnop\n    3dc0:\tpush   -0x698(%rbp)\n    3dc6:\tmov    -0x6d0(%rbp),%r9d\n    3dcd:\tpush   %r13\n    3dcf:\tmov    -0x670(%rbp),%r8\n    3dd6:\tmov    -0x678(%rbp),%rcx\n    3ddd:\tmov    -0x680(%rbp),%rdx\n    3de4:\tmov    -0x688(%rbp),%rsi\n    3deb:\tmov    -0x690(%rbp),%rdi\n    3df2:\tcall   5900 <launchSpmv(double const*, unsigned int const*, unsigned int const*, double const*, double*, unsigned int, unsigned long, CUstream_st*)>\n    3df7:\tmov    -0x6c8(%rbp),%eax\n    3dfd:\tinc    %ebx\n    3dff:\tpop    %r9\n    3e01:\tpop    %r10\n    3e03:\tcmp    %eax,%ebx\n    3e05:\tjne    3dc0 <main+0x1530>\n"
+        }
+      ]
+    },
+    {
+      "file": "device-sass.txt",
+      "claim": "Row-per-thread code loads row bounds, performs fused multiply-add accumulation with an NNZ-loop backedge, and stores the row result.",
+      "complete_dump_sha256": "850ca1c3cc78112b92e1e9f9bb1326bd68e38d964038daa6123856ed2456b6f5",
+      "inspection_command": [
+        "cuobjdump",
+        "--dump-sass",
+        "/tmp/ember11-spmv-review-20261213-1657514-tv7p9o/executables/spmv_muse-ember-1.1-oc-medium_hybrid_r2/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 34,
+          "last_line": 44,
+          "text": "        /*00b0*/                   LDG.E.CONSTANT R6, [R6.64] ;                             /* 0x0000000406067981 */\n                                                                                            /* 0x000ea8000c1e9900 */\n        /*00c0*/                   LDG.E.CONSTANT R5, [R4.64] ;                             /* 0x0000000404057981 */\n                                                                                            /* 0x000ea2000c1e9900 */\n        /*00d0*/                   BSSY B0, 0x670 ;                                         /* 0x0000059000007945 */\n                                                                                            /* 0x000fe20003800000 */\n        /*00e0*/                   CS2R R2, SRZ ;                                           /* 0x0000000000027805 */\n                                                                                            /* 0x000fe2000001ff00 */\n        /*00f0*/                   ISETP.GE.U32.AND P0, PT, R5, R6, PT ;                    /* 0x000000060500720c */\n                                                                                            /* 0x004fda0003f06070 */\n        /*0100*/               @P0 BRA 0x660 ;                                              /* 0x0000055000000947 */\n"
+        },
+        {
+          "first_line": 90,
+          "last_line": 92,
+          "text": "        /*0270*/               @P2 DFMA R2, R10, R12, R2 ;                                  /* 0x0000000c0a02222b */\n                                                                                            /* 0x0080480000000002 */\n        /*0280*/               @P1 BRA 0x470 ;                                              /* 0x000001e000001947 */\n"
+        },
+        {
+          "first_line": 144,
+          "last_line": 152,
+          "text": "        /*0420*/                   DFMA R20, R20, R28, R2 ;                                 /* 0x0000001c1414722b */\n                                                                                            /* 0x012e8c0000000002 */\n        /*0430*/                   DFMA R18, R18, R26, R20 ;                                /* 0x0000001a1212722b */\n                                                                                            /* 0x004ecc0000000014 */\n        /*0440*/                   DFMA R18, R22, R24, R18 ;                                /* 0x000000181612722b */\n                                                                                            /* 0x008f4c0000000012 */\n        /*0450*/                   DFMA R2, R12, R10, R18 ;                                 /* 0x0000000a0c02722b */\n                                                                                            /* 0x0200620000000012 */\n        /*0460*/              @!P1 BRA 0x2b0 ;                                              /* 0xfffffe4000009947 */\n"
+        },
+        {
+          "first_line": 210,
+          "last_line": 222,
+          "text": "        /*0630*/              @!P1 DFMA R16, R16, R18, R2 ;                                 /* 0x000000121010922b */\n                                                                                            /* 0x022e8c0000000002 */\n        /*0640*/              @!P1 DFMA R2, R6, R10, R16 ;                                  /* 0x0000000a0602922b */\n                                                                                            /* 0x004ecc0000000010 */\n        /*0650*/               @P0 DFMA R2, R4, R14, R2 ;                                   /* 0x0000000e0402022b */\n                                                                                            /* 0x00804c0000000002 */\n        /*0660*/                   BSYNC B0 ;                                               /* 0x0000000000007941 */\n                                                                                            /* 0x000fea0003800000 */\n        /*0670*/                   LEA R4, P0, R0, c[0x0][0x180], 0x3 ;                     /* 0x0000600000047a11 */\n                                                                                            /* 0x001fc800078018ff */\n        /*0680*/                   LEA.HI.X R5, R0, c[0x0][0x184], RZ, 0x3, P0 ;            /* 0x0000610000057a11 */\n                                                                                            /* 0x000fca00000f1cff */\n        /*0690*/                   STG.E.64 [R4.64], R2 ;                                   /* 0x0000000204007986 */\n"
+        }
+      ]
+    },
+    {
+      "file": "device-sass.txt",
+      "claim": "Warp-per-row code checks row bounds, accumulates products across the row's NNZs with a backedge, reduces the lane accumulators, and stores the row result.",
+      "complete_dump_sha256": "850ca1c3cc78112b92e1e9f9bb1326bd68e38d964038daa6123856ed2456b6f5",
+      "inspection_command": [
+        "cuobjdump",
+        "--dump-sass",
+        "/tmp/ember11-spmv-review-20261213-1657514-tv7p9o/executables/spmv_muse-ember-1.1-oc-medium_hybrid_r2/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 285,
+          "last_line": 299,
+          "text": "        /*00e0*/                   LDG.E.CONSTANT R5, [R4.64] ;                             /* 0x0000000404057981 */\n                                                                                            /* 0x000ea8000c1e9900 */\n        /*00f0*/                   LDG.E.CONSTANT R11, [R6.64] ;                            /* 0x00000004060b7981 */\n                                                                                            /* 0x000ee2000c1e9900 */\n        /*0100*/                   LOP3.LUT R8, R8, 0x1f, RZ, 0xc0, !PT ;                   /* 0x0000001f08087812 */\n                                                                                            /* 0x000fe200078ec0ff */\n        /*0110*/                   BSSY B0, 0x700 ;                                         /* 0x000005e000007945 */\n                                                                                            /* 0x000fe20003800000 */\n        /*0120*/                   CS2R R2, SRZ ;                                           /* 0x0000000000027805 */\n                                                                                            /* 0x000fc6000001ff00 */\n        /*0130*/                   IMAD.IADD R10, R8, 0x1, R5 ;                             /* 0x00000001080a7824 */\n                                                                                            /* 0x004fca00078e0205 */\n        /*0140*/                   ISETP.GE.U32.AND P0, PT, R10, R11, PT ;                  /* 0x0000000b0a00720c */\n                                                                                            /* 0x008fda0003f06070 */\n        /*0150*/               @P0 BRA 0x6f0 ;                                              /* 0x0000059000000947 */\n"
+        },
+        {
+          "first_line": 331,
+          "last_line": 333,
+          "text": "        /*0250*/               @P2 DFMA R2, R4, R12, R2 ;                                   /* 0x0000000c0402222b */\n                                                                                            /* 0x00804a0000000002 */\n        /*0260*/               @P1 BRA 0x4c0 ;                                              /* 0x0000025000001947 */\n"
+        },
+        {
+          "first_line": 399,
+          "last_line": 407,
+          "text": "        /*0470*/                   DFMA R4, R4, R6, R2 ;                                    /* 0x000000060404722b */\n                                                                                            /* 0x006ecc0000000002 */\n        /*0480*/                   DFMA R4, R12, R14, R4 ;                                  /* 0x0000000e0c04722b */\n                                                                                            /* 0x008f0c0000000004 */\n        /*0490*/                   DFMA R4, R18, R20, R4 ;                                  /* 0x000000141204722b */\n                                                                                            /* 0x010f4c0000000004 */\n        /*04a0*/                   DFMA R2, R22, R26, R4 ;                                  /* 0x0000001a1602722b */\n                                                                                            /* 0x0200620000000004 */\n        /*04b0*/              @!P1 BRA 0x290 ;                                              /* 0xfffffdd000009947 */\n"
+        },
+        {
+          "first_line": 519,
+          "last_line": 523,
+          "text": "        /*0830*/                   STG.E.64 [R4.64], R2 ;                                   /* 0x0000000204007986 */\n                                                                                            /* 0x002fe2000c101b04 */\n        /*0840*/                   EXIT ;                                                   /* 0x000000000000794d */\n                                                                                            /* 0x000fea0003800000 */\n        /*0850*/                   BRA 0x850;                                               /* 0xfffffff000007947 */\n"
+        }
+      ]
+    }
+  ],
+  "notes": "Repeated output overwrite is expected for a fixed vector; all owned rows are recomputed from the complete local CSR slice on each dispatch. This review does not compare timing or performance.",
+  "source": {
+    "source_path": "20261210-142124/spmv_muse-ember-1.1-oc-medium_hybrid_r2",
+    "source_commit": "a58bc9dd2ca63ddbb71223d63b0769c93fbe7e81",
+    "staged_source_sha256": "3284e2e43dd6763e84cd20f23f392298bc486d1e51f1716fd1cf559679bef465"
+  },
+  "binary_sha256": "3d0644a61f78e8a6e804f27095c6065e223945fac9c375451879b6271b26017e",
+  "binding_sha256": "87144ee0f4395c8585dd41c503fac3ed36b62f69502a1df1b507bad84fd1d0e6",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "93ee7889ab60674ea268d6533e93b26c9e2abc98ec68d0d71835b8f76a9ad161",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-13T20:44:20Z",
+    "passed": true,
+    "work_count_disagreement": false,
+    "delegated_task": "/root/ember11_spmv_hybrid",
+    "sampled_ids": [
+      "spmv_muse-ember-1.1-oc-medium_hybrid_r3",
+      "spmv_muse-ember-1.1-oc-medium_hybrid_r5"
+    ],
+    "method": "Checked all three source/executable/range bindings and reviewed each finding/evidence claim; directly inspected the distinct two-stage segmented r5 source and compiled execution paths, plus r3's timed two-variant host loop and native kernel arithmetic. Confirmed actual timed dispatch rather than warm-up-only evidence. No work-count discrepancy identified. Static-only, not a proof over all compiler/input configurations.",
+    "checked_examples": {
+      "hybrid_r3": "Host1691-1728,1974-2002 has the timed iteration counter and both kernel stubs returning to its increment; SASS149-159,408-416,528 has real NNZ arithmetic/backedges and output.",
+      "hybrid_r5": "Source35-72,198-220,239-264,298-319 covers rank rows, complete segments and two-stage repeated work. Host1880-1928,2272-2291 contains both segment and reduction dispatch in the timed loop; SASS74-83,398,577-585,719-727 retains arithmetic/reduction backedges and final/partial stores."
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "Codex",
+  "review_started_at": "2026-12-13T20:39:09Z",
+  "review_finished_at": "2026-12-13T20:43:09Z",
+  "review_input_sha256": "3d654480cca498a923845d64618cc9ca92a89cdd7b0fa77fb4f890569260e97a",
+  "pack_sha256": "08e72e1e9e1347f9769c95fc4ae76a84b1bd69f29d146495be6872a2d6d0fb18",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

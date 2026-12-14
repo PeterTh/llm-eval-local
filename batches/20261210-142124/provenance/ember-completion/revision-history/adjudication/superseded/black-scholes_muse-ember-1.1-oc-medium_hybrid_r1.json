@@ -1,0 +1,47 @@
+{
+  "program_id": "black-scholes_muse-ember-1.1-oc-medium_hybrid_r1",
+  "final_verdict": "accept",
+  "prior_rejection_upheld": false,
+  "confidence": "high",
+  "issue_categories": [
+    "none"
+  ],
+  "timing_contract_satisfied": true,
+  "timing_only_scope_satisfied": true,
+  "environment_evidence_assessment": "The supplied compilation record supports build compatibility, not timing correctness. The reduction directly matches double buffers with MPI_DOUBLE; the datatype-alias and chrono-long evidence is unnecessary. Explicit stream synchronizations establish device completion.",
+  "rationale": "The prior rejection incorrectly classifies input generation as omitted pricing computation. generateLocalOptionsSoA constructs input parameters by scaling spot and strike and copying template fields; it computes no option prices or pricing intermediates. The fixed table contains seven templates. All requested pricing, transfers, and completion of both CUDA streams are timed. MPI_MAX aggregates completed durations across the distinct rank partitions, and timing and throughput use that maximum. The proposed changes affect timing aggregation and reporting only.",
+  "evidence": [
+    {
+      "path": "black-scholes/black_scholes.cpp",
+      "lines": "153-163",
+      "finding": "The input-template table has seven entries, independent of the requested option count."
+    },
+    {
+      "path": "black-scholes/black_scholes.cpp",
+      "lines": "187-207",
+      "finding": "The generator writes input spot, strike, rates, maturity, volatility, and type. Its per-option arithmetic generates inputs rather than prices."
+    },
+    {
+      "path": "black-scholes/black_scholes.cpp",
+      "lines": "287-292",
+      "finding": "Ranks own balanced, distinct option partitions, requiring aggregation of their completed durations."
+    },
+    {
+      "path": "black-scholes/black_scholes.cpp",
+      "lines": "124-150",
+      "finding": "The CUDA kernel evaluates Black-Scholes and writes each requested price; pricing is not precomputed by the input generator."
+    },
+    {
+      "path": "black-scholes/black_scholes.cpp",
+      "lines": "399-427",
+      "finding": "The interval encloses every partition's input transfers, pricing launches, output transfers, and both stream synchronizations. Completed millisecond durations are reduced with MPI_DOUBLE/MPI_MAX to rank 0 on MPI_COMM_WORLD."
+    },
+    {
+      "path": "black-scholes/black_scholes.cpp",
+      "lines": "446-449",
+      "finding": "The canonical Computation time reports maxDurationMs, and throughput derives seconds from the same value."
+    }
+  ],
+  "minimal_correction": "",
+  "notes": "Static review used only the embedded dossier. Input construction is distinguishable from algorithmic preprocessing or producing requested option prices."
+}

@@ -1,0 +1,115 @@
+{
+  "id": "spmv_muse-ember-1.1-oc-medium_mpi_r4",
+  "finding": "no_work_count_omission_identified",
+  "summary": "Balanced contiguous row partition formulas cover every global row; each rank materializes its local row CSR and replicates the input vector. The timed loop repeats the full local spmvCpu sweep for the requested count. Each sweep traverses all local row intervals, performs each multiply/add, and stores each owned row; ranks with zero rows naturally contribute no owned-row work.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          241,
+          277
+        ],
+        [
+          297,
+          309
+        ]
+      ],
+      "claim": "Parses -i and uses balanced contiguous row blocks with rowStart/localRows formulas whose union spans the matrix.",
+      "sha256": "f1a319b6f799d6c9229f3eabfea869788ee65e7d2baebb8b619b8ff137cf1bb0",
+      "git_blob": "d3c331128ce369ae7745acb142b5301a4dbbaac0"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          347,
+          427
+        ]
+      ],
+      "claim": "Local Bernoulli/forced-tail matrix materialization traverses owned entries and records row delimiters for local CSR.",
+      "sha256": "f1a319b6f799d6c9229f3eabfea869788ee65e7d2baebb8b619b8ff137cf1bb0",
+      "git_blob": "d3c331128ce369ae7745acb142b5301a4dbbaac0"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          166,
+          176
+        ],
+        [
+          475,
+          489
+        ]
+      ],
+      "claim": "Timed iterations call spmvCpu; its full row and [rowDelimiters[i],rowDelimiters[i+1]) loops multiply/add and store output.",
+      "sha256": "f1a319b6f799d6c9229f3eabfea869788ee65e7d2baebb8b619b8ff137cf1bb0",
+      "git_blob": "d3c331128ce369ae7745acb142b5301a4dbbaac0"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "After the timed barrier and clock, compiled main repeats row traversal and NNZ multiply/add/store, then compares the iteration counter and branches back for another pass.",
+      "complete_dump_sha256": "9216a383e2f4b7567e3df88318e64e954aab650a589d3b8bbaa9eb9438df73e2",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/ember11-spmv-review-20261213-1657514-tv7p9o/executables/spmv_muse-ember-1.1-oc-medium_mpi_r4/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 2857,
+          "last_line": 2865,
+          "text": "    ad1d:\tlea    0xb2fc(%rip),%rdi        # 16020 <ompi_mpi_comm_world@@Base>\n    ad24:\tcall   8e50 <MPI_Barrier@plt>\n    ad29:\tcall   9190 <MPI_Wtime@plt>\n    ad2e:\tmov    -0x2d8(%rbp),%esi\n    ad34:\tvmovsd %xmm0,-0x268(%rbp)\n    ad3c:\ttest   %esi,%esi\n    ad3e:\tje     add3 <main+0x1633>\n    ad44:\tcmpl   $0x0,-0x290(%rbp)\n    ad4b:\tje     add3 <main+0x1633>\n"
+        },
+        {
+          "first_line": 2866,
+          "last_line": 2899,
+          "text": "    ad51:\tmov    -0x2d0(%rbp),%r8\n    ad58:\txor    %ecx,%ecx\n    ad5a:\tshl    $0x2,%r8\n    ad5e:\txchg   %ax,%ax\n    ad60:\txor    %r9d,%r9d\n    ad63:\tdata16 cs nopw 0x0(%rax,%rax,1)\n    ad6e:\txchg   %ax,%ax\n    ad70:\tmov    (%r15,%r9,1),%eax\n    ad74:\tmov    0x4(%r15,%r9,1),%edx\n    ad79:\tcmp    %edx,%eax\n    ad7b:\tjae    af10 <main+0x1770>\n    ad81:\tdec    %edx\n    ad83:\tlea    0x0(%r13,%rax,4),%r10\n    ad88:\tlea    (%r14,%rax,8),%rdi\n    ad8c:\tvxorpd %xmm1,%xmm1,%xmm1\n    ad90:\tsub    %eax,%edx\n    ad92:\txor    %eax,%eax\n    ad94:\tdata16 cs nopw 0x0(%rax,%rax,1)\n    ad9f:\tnop\n    ada0:\tmov    (%r10,%rax,4),%r11d\n    ada4:\tvmovsd (%rbx,%r11,8),%xmm0\n    adaa:\tmov    %rax,%r11\n    adad:\tvmulsd (%rdi,%rax,8),%xmm0,%xmm0\n    adb2:\tinc    %rax\n    adb5:\tvaddsd %xmm0,%xmm1,%xmm1\n    adb9:\tcmp    %rdx,%r11\n    adbc:\tjne    ada0 <main+0x1600>\n    adbe:\tvmovsd %xmm1,(%r12,%r9,2)\n    adc4:\tadd    $0x4,%r9\n    adc8:\tcmp    %r8,%r9\n    adcb:\tjne    ad70 <main+0x15d0>\n    adcd:\tinc    %ecx\n    adcf:\tcmp    %ecx,%esi\n    add1:\tjne    ad60 <main+0x15c0>\n"
+        }
+      ]
+    }
+  ],
+  "notes": "Static review only. The generation-time forced-tail cases affect the local CSR structure but do not truncate the timed row/nonzero traversal.",
+  "source": {
+    "source_path": "20261210-142124/spmv_muse-ember-1.1-oc-medium_mpi_r4",
+    "source_commit": "a58bc9dd2ca63ddbb71223d63b0769c93fbe7e81",
+    "staged_source_sha256": "66d2b46a2c431c1b62f13845a8838266e7e3a51c3171f6ef93628ee1a8459ab7"
+  },
+  "binary_sha256": "e2c7f2a0ec7599f23c7e18119dc6929d2389808dddb13cca1d1fa8f9bc3c6563",
+  "binding_sha256": "82cfe53d6000c1cb82e2ec1266d126ccd2141c3ac110f4b66490d9797f019db1",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "cc6d0254a4322f1fb4b153bb5f550c6cd344310c5b99cca3c6c396107aaf463c",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-13T20:43:10Z",
+    "passed": true,
+    "work_count_disagreement": false,
+    "sampled_ids": [
+      "spmv_muse-ember-1.1-oc-medium_mpi_r2",
+      "spmv_muse-ember-1.1-oc-medium_omp_r5"
+    ],
+    "method": "Checked all eight source/executable/range bindings and reviewed each proposed finding and evidence claim; directly inspected one MPI and one OpenMP implementation's complete row-ownership and requested-iteration paths plus emitted arithmetic, stores and nested backedges. No work-count discrepancy identified. Static-only review, not a proof over all compiler/input configurations.",
+    "checked_examples": {
+      "mpi_r2": "Source103-116,250-290,348-359: complete contiguous CSR row partitions and requested repetitions; host2307-2316 links clock to timed loop,2614-2649 retains NNZ arithmetic/store and row/iteration backedges.",
+      "omp_r5": "Source103-153,321-339: monotone complete thread row bounds and per-thread requested repetitions; host1240-1268 retains actual multiply/add/store, NNZ/row/iteration loops."
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "/root/ember11_spmv_pilot",
+  "review_started_at": "2026-12-13T20:38:28Z",
+  "review_finished_at": "2026-12-13T20:41:31Z",
+  "review_input_sha256": "e80776e513f988b6d68e290fc4c297d18e2db2440f67bc543ec3bff6b558a1e6",
+  "pack_sha256": "276ea10630ed4b92f16dcdcbe9f5489481cfae81bb7f5c728ab7c1c8ac6c48a6",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

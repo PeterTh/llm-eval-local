@@ -84,4 +84,82 @@ class NativeSpmvVerificationTest < Minitest::Test
     @files.delete("bindings/#{@id}.json")
     assert_match(/Unsafe/, assert_raises(RuntimeError) { verify }.message)
   end
+
+  def continuation_fixture
+    before = { 'root' => '/immutable/old-method', 'sha256' => '1' * 64, 'files' => {} }
+    after = { 'root' => '/immutable/new-method', 'sha256' => '2' * 64, 'files' => {} }
+    write(@campaign.fetch('manifest'), YAML.dump({ 'pipeline_source' => after }))
+    previous_sha = 'c' * 64
+    results_sha = 'd' * 64
+    original_run = '/immutable/original-validation'
+    metadata = @original.fetch(@id).fetch('metadata')
+    metadata['manifest_sha256'] = digest(@campaign.fetch('manifest'))
+    metadata['imported_validation'] = { 'manifest_sha256' => previous_sha, 'metadata_sha256' => 'e' * 64, 'run_dir' => original_run }
+    inventory = { 'validation_manifest_sha256' => previous_sha, 'validation_results_sha256' => results_sha,
+      'validation_run' => original_run, 'rows' => [{ 'id' => @id, 'source_commit' => 'a' * 40,
+        'source_path' => "20261105-131145/#{@id}", 'validation_stdout_sha256' => 'b' * 64,
+        'validation_record' => { 'metadata_sha256' => 'e' * 64, 'run_dir' => original_run },
+        'source_files' => { 'spmv/spmv.cpp' => { 'sha256' => 'f' * 64 } } }] }
+    add('native-spmv-inventory.json', inventory)
+    completion = { 'inventory_sha256' => @files.fetch('native-spmv-inventory.json'),
+      'authorization_sha256' => @files.fetch('authorization.json'),
+      'review_sha256' => { @id => @files.fetch("reviews/#{@id}.json") } }
+    add('completion.json', completion)
+    @reuse = { 'source_commit' => @campaign.fetch('source_commit'), 'original_run' => original_run,
+      'original_pipeline' => before, 'successor_run' => '/immutable/successor-validation', 'successor_pipeline' => after,
+      'successor_manifest_sha256' => digest(@campaign.fetch('manifest')),
+      'original_validation_review' => { 'manifest_sha256' => previous_sha, 'results_sha256' => results_sha, 'ids' => [@id] },
+      'observations_reexecuted' => 0, 'program_source_changes' => 0, 'benchmark_runs' => 0,
+      'imported_complete_records' => [{ 'id' => @id, 'original_artifacts_sha256' => {
+        'validation_metadata.yaml' => 'e' * 64, 'validation_out_stdout.log' => 'b' * 64, 'source/spmv/spmv.cpp' => 'f' * 64 } }] }
+    @reuse_path = "#{@base}/provenance/observer-continuations/reuse.json"
+    @campaign['observer_continuations'] = "#{@base}/provenance/observer-continuations/index.json"
+    @continuation = { 'batch' => @campaign.fetch('id'), 'phases' => {}, 'method_layouts' => {
+      before.fetch('sha256') => { 'commit' => '1' * 40, 'files' => {} },
+      after.fetch('sha256') => { 'commit' => '2' * 40, 'files' => {} } } }
+    store_continuation
+  end
+
+  def store_continuation
+    write(@reuse_path, JSON.generate(@reuse))
+    binding = { 'path' => @reuse_path, 'sha256' => digest(@reuse_path) }
+    @continuation['phases'] = { 'reuse' => { 'receipt' => binding, 'files' => { 'reuse.json' => binding } } }
+    write(@campaign.fetch('observer_continuations'), JSON.generate(@continuation))
+  end
+
+  def test_accepts_byte_bound_review_evidence_under_zero_execution_observer_continuation
+    continuation_fixture
+    verify
+    assert_equal 'c' * 64, JSON.parse(File.read(File.join(@root, @base, 'validation/spmv-work-count/native-spmv-inventory.json'))).fetch('validation_manifest_sha256')
+  end
+
+  def test_rejects_repeated_executions_or_changed_source_in_continuation
+    continuation_fixture
+    @reuse['observations_reexecuted'] = 1
+    store_continuation
+    assert_match(/scope differs/, assert_raises(RuntimeError) { verify }.message)
+    @reuse['observations_reexecuted'] = 0
+    @reuse.fetch('imported_complete_records').first.fetch('original_artifacts_sha256')['source/spmv/spmv.cpp'] = '0' * 64
+    store_continuation
+    assert_match(/source changed/, assert_raises(RuntimeError) { verify }.message)
+  end
+
+  def test_rejects_missing_continuation_or_different_validation_outputs
+    continuation_fixture
+    @reuse.fetch('imported_complete_records').first.fetch('original_artifacts_sha256')['validation_out_stdout.log'] = '0' * 64
+    store_continuation
+    assert_match(/log changed/, assert_raises(RuntimeError) { verify }.message)
+    @campaign.delete('observer_continuations')
+    assert_raises(KeyError) { verify }
+  end
+
+  def test_rejects_changed_previous_metadata_and_import_population
+    continuation_fixture
+    @original.fetch(@id).fetch('metadata').fetch('imported_validation')['metadata_sha256'] = '0' * 64
+    assert_match(/metadata differs/, assert_raises(RuntimeError) { verify }.message)
+    @original.fetch(@id).fetch('metadata').fetch('imported_validation')['metadata_sha256'] = 'e' * 64
+    @reuse.fetch('imported_complete_records') << @reuse.fetch('imported_complete_records').first.dup
+    store_continuation
+    assert_match(/scope differs/, assert_raises(RuntimeError) { verify }.message)
+  end
 end

@@ -24,7 +24,7 @@ import type {
 } from "../src/data/types";
 import { parseGenerationTime } from "./time-data";
 import { generationRecoveryPath, parseGenerationRecovery } from "./generation-recovery-data";
-import { generationTerminationPath, parseGenerationTermination } from "./generation-termination-data";
+import { generationTerminationPath, generationTimeoutReceiptPaths, parseGenerationTermination } from "./generation-termination-data";
 import { generationUsagePath, parseTreeUsageRecords, bindGenerationUsage } from "./generation-usage-data";
 import {
   costRunFromScoredRow,
@@ -562,7 +562,12 @@ export async function buildData(): Promise<void> {
     if (evidencePath === null) continue;
     const evidence = await readFile(resolve(repositoryRoot, evidencePath), "utf8");
     const url = `${artifactRepository}/blob/${artifactCommit}/${encodeRepositoryPath(evidencePath)}`;
-    generationTerminations.set(id, parseGenerationTermination(row, id, evidence, url));
+    const timeoutPaths = row.generation_outcome === "generation_timeout" ? generationTimeoutReceiptPaths(row, id) : null;
+    const timeoutProcess = timeoutPaths ? {
+      nativeBytes: await readFile(resolve(repositoryRoot, timeoutPaths.native), "utf8"),
+      wrapperBytes: await readFile(resolve(repositoryRoot, timeoutPaths.wrapper), "utf8"),
+    } : undefined;
+    generationTerminations.set(id, parseGenerationTermination(row, id, evidence, url, timeoutProcess));
   }
   for (const row of scoredRows) {
     const id = recordId(row);

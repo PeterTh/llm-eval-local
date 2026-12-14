@@ -116,7 +116,7 @@ export function CostView() {
     pricingMatchLabel: model.pricingMatchNote ?? "Unavailable",
   })), [analysis.plottedModels, paretoModels, highlights.selected, pointColors, isNarrow]);
   const chartHeight = isNarrow
-    ? Math.max(480, chartPoints.length * (chartPoints.length > 20 ? 55 : 42))
+    ? Math.max(480, chartPoints.length * (chartPoints.length > 20 ? 60 : 42))
     : Math.max(400, chartPoints.length * (chartPoints.length > 20 ? 42 : 38));
   const xTitle = state.scale === "log"
     ? "Estimated API cost per run (USD, log scale)"

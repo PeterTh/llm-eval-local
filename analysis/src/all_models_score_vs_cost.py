@@ -40,6 +40,20 @@ PRICING_SELECTION_POLICY = (
 # is no longer present in the live catalog; its last OpenRouter rate is combined
 # with a current public source for the cached-input rate.
 MODELS = {
+    "muse-ember-1.1-oc-medium": {
+        "label": "Muse Ember 1.1 Medium (OpenCode)", "color": "#b66c20", "marker": "^",
+        "pricing_as_of": "2026-12-13", "pricing_model_id": "meta/muse-ember-1.1",
+        "input_price": 0.07, "cached_input_price": 0.002, "output_price": 0.35,
+        "pricing_provider": "Meta", "pricing_provider_tag": "meta/standard", "pricing_quantization": "unknown",
+        "pricing_source_kind": "official Meta model pricing and release announcement",
+        "pricing_selection_policy": "Published regular non-batch Meta API rates; temporary zero-price promotions excluded. OpenRouter listed no endpoints at retrieval. Historical profile rates remain frozen.",
+        "pricing_catalog_url": "https://openrouter.ai/api/v1/models/meta/muse-ember-1.1/endpoints",
+        "pricing_endpoint_url": "https://dev.meta.ai/models/muse-ember",
+        "pricing_source_url": "https://dev.meta.ai/models/muse-ember",
+        "secondary_pricing_source_url": "https://dev.meta.ai/resources/blog/build-with-muse-ember-1-1",
+        "pricing_match_note": "Muse Ember 1.1 family; evaluated through the temporary free OpenCode Go alias. Direct API and Go serving configurations are not established to be identical. API-rate comparison, not subscription billing.",
+        "cost_method": "Exact native OpenCode request counters, including compaction; cache is included in input and reasoning in output. Flat context pricing, zero cache writes. One genuine task-budget timeout has partial usage and is excluded from full-task costs, but retained in validation and scores.",
+    },
     "gpt-6.2-astra-medium": {
         "label": "GPT-6.2 Astra Medium", "color": "#275c67", "marker": "s",
         "pricing_as_of": "2026-11-25", "pricing_model_id": "openai/gpt-6.2-astra",
@@ -509,6 +523,7 @@ EXCLUDED_MODELS = {
 # Offsets are in display points. These deliberately mirror the paper's manual
 # annotation style and keep the dense central cluster readable.
 LABEL_OFFSETS = {
+    "muse-ember-1.1-oc-medium": (8, 52),
     "gpt-6.2-astra-medium": (8, 25),
     "gpt-6.2-sol-medium": (0, 36),
     "claude-fable-5.1-cc-medium": (-7, -19),
@@ -792,7 +807,7 @@ def draw_figure(summary: pd.DataFrame, path: Path) -> None:
             va="center",
             fontsize=8.5,
             arrowprops={"arrowstyle": "-", "color": config["color"], "linewidth": 0.5, "shrinkB": 7}
-            if row.model in {"gpt-6.2-astra-medium", "gpt-6.2-sol-medium", "claude-fable-5.1-cc-medium", "claude-sonnet-5.5-cc-medium", "gpt-6.1-sol-oc-medium", "deepseek-v4.1-flash-oc-high", "claude-haiku-5.5-oc-medium", "gpt-6.1-terra-xhigh", "gpt-6.1-terra-ultra"} else None,
+            if row.model in {"muse-ember-1.1-oc-medium", "gpt-6.2-astra-medium", "gpt-6.2-sol-medium", "claude-fable-5.1-cc-medium", "claude-sonnet-5.5-cc-medium", "gpt-6.1-sol-oc-medium", "deepseek-v4.1-flash-oc-high", "claude-haiku-5.5-oc-medium", "gpt-6.1-terra-xhigh", "gpt-6.1-terra-ultra"} else None,
             zorder=4,
         )
 

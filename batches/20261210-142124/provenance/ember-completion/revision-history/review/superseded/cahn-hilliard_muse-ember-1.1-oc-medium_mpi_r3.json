@@ -1,0 +1,30 @@
+{
+  "program_id": "cahn-hilliard_muse-ember-1.1-oc-medium_mpi_r3",
+  "verdict": "accept",
+  "issue_categories": [
+    "none"
+  ],
+  "confidence": "high",
+  "timing_contract_satisfied": true,
+  "timing_only_scope_satisfied": true,
+  "device_completion": "not_applicable",
+  "timed_region": "cahn-hilliard/cahn_hilliard.cpp:452-473; the duration includes all iterations and the final MPI_Barrier.",
+  "rank_aggregation": "cahn-hilliard/cahn_hilliard.cpp:474-475 reduces each complete local duration with MPI_MAX to rank 0. The supplied target ABI evidence establishes durationMs as long, matching MPI_LONG.",
+  "collective_safety": "All ranks execute the MPI_COMM_WORLD reduction after the existing world barrier; root 0 prints the reduced value.",
+  "canonical_output": "cahn-hilliard/cahn_hilliard.cpp:478-479 prints maxDurationMs under the canonical Computation time label in milliseconds.",
+  "scope_assessment": "The proposal only adds required timing aggregation and changes the canonical timing value; simulation work, iterations, results, validation, and other behavior are unchanged.",
+  "evidence": [
+    {
+      "path": "cahn-hilliard/cahn_hilliard.cpp",
+      "lines": "452-475",
+      "finding": "The timed region covers the complete simulation loop and final barrier, then aggregates the completed local duration with MPI_MAX using MPI_LONG on MPI_COMM_WORLD."
+    },
+    {
+      "path": "cahn-hilliard/cahn_hilliard.cpp",
+      "lines": "478-482",
+      "finding": "Rank 0 reports the reduced maximum duration in milliseconds; the unchanged performance calculation is outside the canonical timing label."
+    }
+  ],
+  "minimal_correction": "",
+  "notes": "The supplied target-platform evidence in /home/petert/llm_timing_audit/20260928-claude5-adjudication/platform-context.txt establishes that the duration count type is long with the evaluated LP64 toolchain, so MPI_LONG is compatible."
+}

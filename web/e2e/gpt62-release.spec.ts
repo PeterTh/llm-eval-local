@@ -8,7 +8,8 @@ const basePath = process.env.GITHUB_ACTIONS === "true" && repositoryName ? `/${r
 const batch = "20261123-155235";
 
 test("default selection keeps the Sol 6.1 comparison group alongside GPT-6.2", async ({ page }, testInfo) => {
-  expect([allModelCount, defaultModelCount, totalRunCount]).toEqual([43, 30, 9460]);
+  expect(allModelCount - defaultModelCount).toBe(13);
+  expect(totalRunCount).toBe(allModelCount * 220);
   await page.goto(`${basePath}#/tiers`);
   const menu = page.locator(".filter-menu").first();
   await menu.locator("summary").click();
@@ -20,7 +21,7 @@ test("default selection keeps the Sol 6.1 comparison group alongside GPT-6.2", a
   }
   await menu.getByRole("button", { name: "All", exact: true }).click();
   await expect(page).toHaveURL(/model-set=all/);
-  await expect(page.getByLabel("Current selection summary").getByText("43", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Current selection summary").getByText(String(allModelCount), { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).not.toHaveAttribute("open", "");
   await page.screenshot({ path: testInfo.outputPath("gpt62-all-models.png"), fullPage: true });

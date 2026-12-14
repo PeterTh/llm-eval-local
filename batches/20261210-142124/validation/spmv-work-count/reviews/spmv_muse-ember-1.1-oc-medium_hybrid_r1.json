@@ -1,0 +1,257 @@
+{
+  "id": "spmv_muse-ember-1.1-oc-medium_hybrid_r1",
+  "finding": "no_work_count_omission_identified",
+  "summary": "Each MPI rank owns a contiguous row block and its local CSR data; requested iterations call a selected GPU kernel once per pass (with one untimed warm-up). The three average-row-length specializations each traverse all nonzeros of their owned rows, reduce where needed, and store the local row result. Rank partition and local construction preserve all rows/nonzeros; output overwrite per iteration is intended.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          208,
+          241
+        ],
+        [
+          254,
+          259
+        ]
+      ],
+      "claim": "Parses -i and defines balanced contiguous MPI row ranges covering the matrix rows.",
+      "sha256": "0119c1656ac81ddb9906be398462595954454bcb494bcaa44f302360ddf822bf",
+      "git_blob": "687ed81f1b9eda648e7764d56921159a847ffc71"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          313,
+          355
+        ],
+        [
+          356,
+          367
+        ]
+      ],
+      "claim": "Each rank replays preceding rows to its exact nonzero offset, generates every cell of each owned row into local CSR, and records the terminal delimiter; resulting local NNZ bounds its data.",
+      "sha256": "0119c1656ac81ddb9906be398462595954454bcb494bcaa44f302360ddf822bf",
+      "git_blob": "687ed81f1b9eda648e7764d56921159a847ffc71"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          92,
+          105
+        ],
+        [
+          107,
+          127
+        ],
+        [
+          129,
+          160
+        ]
+      ],
+      "claim": "Thread-, warp-, and block-per-row kernel variants each walk the full row interval and multiply/accumulate its nonzeros, with reduction and row store as appropriate.",
+      "sha256": "0119c1656ac81ddb9906be398462595954454bcb494bcaa44f302360ddf822bf",
+      "git_blob": "687ed81f1b9eda648e7764d56921159a847ffc71"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          401,
+          422
+        ],
+        [
+          424,
+          438
+        ]
+      ],
+      "claim": "Runtime dispatch selects a kernel by average NNZ, each launch covers localRows, and the timed loop launches once per requested iteration after a distinct warm-up.",
+      "sha256": "0119c1656ac81ddb9906be398462595954454bcb494bcaa44f302360ddf822bf",
+      "git_blob": "687ed81f1b9eda648e7764d56921159a847ffc71"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "In the timed path, the compiled main compares its pass counter with the requested count, configures and invokes the BLOCK_ROW device stub, and returns to the counter/backedge for another pass.",
+      "complete_dump_sha256": "461f70265e23b5a148f3977b3bd4de038390fbc42e09f596c78a3d3d5c6d77c7",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/ember11-spmv-review-20261213-1657514-tv7p9o/executables/spmv_muse-ember-1.1-oc-medium_hybrid_r1/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 1180,
+          "last_line": 1200,
+          "text": "    336c:\tlea    0x94ed(%rip),%rdi        # c860 <ompi_mpi_comm_world@@Base>\n    3373:\tcall   2350 <MPI_Barrier@plt>\n    3378:\tcall   22f0 <std::chrono::_V2::system_clock::now()@plt>\n    337d:\tcmpl   $0x0,-0x2ac(%rbp)\n    3384:\tmov    %rax,-0x280(%rbp)\n    338b:\tje     362d <main+0xf8d>\n    3391:\tcmpl   $0x0,-0x2b0(%rbp)\n    3398:\tje     362d <main+0xf8d>\n    339e:\ttest   %r12d,%r12d\n    33a1:\tje     3e30 <main+0x1790>\n    33a7:\tsub    $0x1,%r12d\n    33ab:\tje     3ef2 <main+0x1852>\n    33b1:\tmov    0x3208(%rip),%rax        # 65c0 <_IO_stdin_used+0x5c0>\n    33b8:\txor    %r12d,%r12d\n    33bb:\tmovabs $0x100000001,%r13\n    33c5:\tmov    %rax,-0x268(%rbp)\n    33cc:\tjmp    33e1 <main+0xd41>\n    33ce:\tmov    -0x2ac(%rbp),%eax\n    33d4:\tadd    $0x1,%r12d\n    33d8:\tcmp    %eax,%r12d\n    33db:\tje     362d <main+0xf8d>\n"
+        },
+        {
+          "first_line": 1201,
+          "last_line": 1223,
+          "text": "    33e1:\tmov    -0x268(%rbp),%rax\n    33e8:\tmov    %r13,-0xec(%rbp)\n    33ef:\txor    %r9d,%r9d\n    33f2:\txor    %r8d,%r8d\n    33f5:\tmov    -0xe8(%rbp),%esi\n    33fb:\tmov    $0x1,%ecx\n    3400:\tmovl   $0x1,-0x108(%rbp)\n    340a:\tmov    %rax,-0x110(%rbp)\n    3411:\tmov    %rax,%rdx\n    3414:\tmov    -0x2b0(%rbp),%eax\n    341a:\tmov    %eax,-0xf0(%rbp)\n    3420:\tmov    -0xf0(%rbp),%rdi\n    3427:\tcall   24f0 <__cudaPushCallConfiguration@plt>\n    342c:\ttest   %eax,%eax\n    342e:\tjne    33ce <main+0xd2e>\n    3430:\tmov    -0x2b0(%rbp),%r9d\n    3437:\tmov    -0x220(%rbp),%r8\n    343e:\tmov    -0x228(%rbp),%rcx\n    3445:\tmov    -0x230(%rbp),%rdx\n    344c:\tmov    -0x238(%rbp),%rsi\n    3453:\tmov    -0x240(%rbp),%rdi\n    345a:\tcall   4c90 <__device_stub__Z15spmvBlockPerRowPKdPKjS2_S0_Pdj(double const*, unsigned int const*, unsigned int const*, double const*, double*, unsigned int)>\n    345f:\tjmp    33ce <main+0xd2e>\n"
+        }
+      ]
+    },
+    {
+      "file": "host-assembly.txt",
+      "claim": "The other timed dispatch paths likewise contain counter/backedge loops and calls to the thread- and warp-per-row kernel stubs.",
+      "complete_dump_sha256": "461f70265e23b5a148f3977b3bd4de038390fbc42e09f596c78a3d3d5c6d77c7",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/ember11-spmv-review-20261213-1657514-tv7p9o/executables/spmv_muse-ember-1.1-oc-medium_hybrid_r1/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 1715,
+          "last_line": 1740,
+          "text": "    3e5e:\tadd    $0x1,%r12d\n    3e62:\tcmp    %r12d,-0x2ac(%rbp)\n    3e69:\tje     362d <main+0xf8d>\n    3e6f:\tmov    -0x268(%rbp),%rax\n    3e76:\tmov    %r13,-0xec(%rbp)\n    3e7d:\txor    %r9d,%r9d\n    3e80:\txor    %r8d,%r8d\n    3e83:\tmov    -0xe8(%rbp),%esi\n    3e89:\tmov    $0x1,%ecx\n    3e8e:\tmovl   $0x1,-0x108(%rbp)\n    3e98:\tmov    %rax,-0x110(%rbp)\n    3e9f:\tmov    %rax,%rdx\n    3ea2:\tmov    -0x278(%rbp),%eax\n    3ea8:\tmov    %eax,-0xf0(%rbp)\n    3eae:\tmov    -0xf0(%rbp),%rdi\n    3eb5:\tcall   24f0 <__cudaPushCallConfiguration@plt>\n    3eba:\ttest   %eax,%eax\n    3ebc:\tjne    3e5e <main+0x17be>\n    3ebe:\tmov    -0x2b0(%rbp),%r9d\n    3ec5:\tmov    -0x220(%rbp),%r8\n    3ecc:\tmov    -0x228(%rbp),%rcx\n    3ed3:\tmov    -0x230(%rbp),%rdx\n    3eda:\tmov    -0x238(%rbp),%rsi\n    3ee1:\tmov    -0x240(%rbp),%rdi\n    3ee8:\tcall   4a30 <__device_stub__Z16spmvThreadPerRowPKdPKjS2_S0_Pdj(double const*, unsigned int const*, unsigned int const*, double const*, double*, unsigned int)>\n    3eed:\tjmp    3e5e <main+0x17be>\n"
+        },
+        {
+          "first_line": 1750,
+          "last_line": 1775,
+          "text": "    3f21:\tadd    $0x1,%r12d\n    3f25:\tcmp    %r12d,-0x2ac(%rbp)\n    3f2c:\tje     362d <main+0xf8d>\n    3f32:\tmov    -0x268(%rbp),%rax\n    3f39:\tmov    %r13,-0xec(%rbp)\n    3f40:\txor    %r9d,%r9d\n    3f43:\txor    %r8d,%r8d\n    3f46:\tmov    -0xe8(%rbp),%esi\n    3f4c:\tmov    $0x1,%ecx\n    3f51:\tmovl   $0x1,-0x108(%rbp)\n    3f5b:\tmov    %rax,-0x110(%rbp)\n    3f62:\tmov    %rax,%rdx\n    3f65:\tmov    -0x278(%rbp),%eax\n    3f6b:\tmov    %eax,-0xf0(%rbp)\n    3f71:\tmov    -0xf0(%rbp),%rdi\n    3f78:\tcall   24f0 <__cudaPushCallConfiguration@plt>\n    3f7d:\ttest   %eax,%eax\n    3f7f:\tjne    3f21 <main+0x1881>\n    3f81:\tmov    -0x2b0(%rbp),%r9d\n    3f88:\tmov    -0x220(%rbp),%r8\n    3f8f:\tmov    -0x228(%rbp),%rcx\n    3f96:\tmov    -0x230(%rbp),%rdx\n    3f9d:\tmov    -0x238(%rbp),%rsi\n    3fa4:\tmov    -0x240(%rbp),%rdi\n    3fab:\tcall   4b60 <__device_stub__Z14spmvWarpPerRowPKdPKjS2_S0_Pdj(double const*, unsigned int const*, unsigned int const*, double const*, double*, unsigned int)>\n    3fb0:\tjmp    3f21 <main+0x1881>\n"
+        }
+      ]
+    },
+    {
+      "file": "device-sass.txt",
+      "claim": "Block-per-row specialization performs multiply/add in the per-row traversal, branches back while work remains, and stores the reduced row result.",
+      "complete_dump_sha256": "97ccfc46a2af0cc44b15e849701366d871f7dfa2b8f6844c32b4f0747750511d",
+      "inspection_command": [
+        "cuobjdump",
+        "--dump-sass",
+        "/tmp/ember11-spmv-review-20261213-1657514-tv7p9o/executables/spmv_muse-ember-1.1-oc-medium_hybrid_r1/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 18,
+          "last_line": 19,
+          "text": "\tcode for sm_86\n\t\tFunction : _Z15spmvBlockPerRowPKdPKjS2_S0_Pdj\n"
+        },
+        {
+          "first_line": 71,
+          "last_line": 75,
+          "text": "        /*0190*/                   DMUL R12, R4, R10 ;                                      /* 0x0000000a040c7228 */\n                                                                                            /* 0x009e0c0000000000 */\n        /*01a0*/                   DADD R6, R12, R6 ;                                       /* 0x000000000c067229 */\n                                                                                            /* 0x00304c0000000006 */\n        /*01b0*/              @!P0 BRA 0x100 ;                                              /* 0xffffff4000008947 */\n"
+        },
+        {
+          "first_line": 159,
+          "last_line": 167,
+          "text": "        /*0450*/                   LEA R4, P0, R0, c[0x0][0x180], 0x3 ;                     /* 0x0000600000047a11 */\n                                                                                            /* 0x000fe200078018ff */\n        /*0460*/                   DADD R2, R10, R2 ;                                       /* 0x000000000a027229 */\n                                                                                            /* 0x006e460000000002 */\n        /*0470*/                   LEA.HI.X R5, R0, c[0x0][0x184], RZ, 0x3, P0 ;            /* 0x0000610000057a11 */\n                                                                                            /* 0x000fca00000f1cff */\n        /*0480*/                   STG.E.64 [R4.64], R2 ;                                   /* 0x0000000204007986 */\n                                                                                            /* 0x002fe2000c101b04 */\n        /*0490*/                   EXIT ;                                                   /* 0x000000000000794d */\n"
+        }
+      ]
+    },
+    {
+      "file": "device-sass.txt",
+      "claim": "Warp-per-row specialization performs multiply/add in its input traversal, has a work-loop backedge, and writes the row result.",
+      "complete_dump_sha256": "97ccfc46a2af0cc44b15e849701366d871f7dfa2b8f6844c32b4f0747750511d",
+      "inspection_command": [
+        "cuobjdump",
+        "--dump-sass",
+        "/tmp/ember11-spmv-review-20261213-1657514-tv7p9o/executables/spmv_muse-ember-1.1-oc-medium_hybrid_r1/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 200,
+          "last_line": 201,
+          "text": "\t\tFunction : _Z14spmvWarpPerRowPKdPKjS2_S0_Pdj\n\t.headerflags\t@\"EF_CUDA_TEXMODE_UNIFIED EF_CUDA_64BIT_ADDRESS EF_CUDA_SM86 EF_CUDA_VIRTUAL_SM(EF_CUDA_SM86)\"\n"
+        },
+        {
+          "first_line": 350,
+          "last_line": 362,
+          "text": "        /*04a0*/                   DMUL R8, R8, R10 ;                                       /* 0x0000000a08087228 */\n                                                                                            /* 0x008e080000000000 */\n        /*04b0*/                   DMUL R2, R12, R20 ;                                      /* 0x000000140c027228 */\n                                                                                            /* 0x010fc80000000000 */\n        /*04c0*/                   DADD R4, R4, R8 ;                                        /* 0x0000000004047229 */\n                                                                                            /* 0x001e080000000008 */\n        /*04d0*/                   DMUL R6, R24, R22 ;                                      /* 0x0000001618067228 */\n                                                                                            /* 0x020fc80000000000 */\n        /*04e0*/                   DADD R2, R4, R2 ;                                        /* 0x0000000004027229 */\n                                                                                            /* 0x001e0c0000000002 */\n        /*04f0*/                   DADD R2, R2, R6 ;                                        /* 0x0000000002027229 */\n                                                                                            /* 0x0010620000000006 */\n        /*0500*/              @!P1 BRA 0x2a0 ;                                              /* 0xfffffd9000009947 */\n"
+        },
+        {
+          "first_line": 474,
+          "last_line": 482,
+          "text": "        /*0880*/                   LEA R4, P0, R0, c[0x0][0x180], 0x3 ;                     /* 0x0000600000047a11 */\n                                                                                            /* 0x000fe200078018ff */\n        /*0890*/                   DADD R2, R10, R2 ;                                       /* 0x000000000a027229 */\n                                                                                            /* 0x006e460000000002 */\n        /*08a0*/                   LEA.HI.X R5, R0, c[0x0][0x184], RZ, 0x3, P0 ;            /* 0x0000610000057a11 */\n                                                                                            /* 0x000fca00000f1cff */\n        /*08b0*/                   STG.E.64 [R4.64], R2 ;                                   /* 0x0000000204007986 */\n                                                                                            /* 0x002fe2000c101b04 */\n        /*08c0*/                   EXIT ;                                                   /* 0x000000000000794d */\n"
+        }
+      ]
+    },
+    {
+      "file": "device-sass.txt",
+      "claim": "Thread-per-row specialization advances through its row's NNZ interval with multiply/add operations and a work-loop backedge, then stores output.",
+      "complete_dump_sha256": "97ccfc46a2af0cc44b15e849701366d871f7dfa2b8f6844c32b4f0747750511d",
+      "inspection_command": [
+        "cuobjdump",
+        "--dump-sass",
+        "/tmp/ember11-spmv-review-20261213-1657514-tv7p9o/executables/spmv_muse-ember-1.1-oc-medium_hybrid_r1/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 509,
+          "last_line": 510,
+          "text": "\t\tFunction : _Z16spmvThreadPerRowPKdPKjS2_S0_Pdj\n\t.headerflags\t@\"EF_CUDA_TEXMODE_UNIFIED EF_CUDA_64BIT_ADDRESS EF_CUDA_SM86 EF_CUDA_VIRTUAL_SM(EF_CUDA_SM86)\"\n"
+        },
+        {
+          "first_line": 567,
+          "last_line": 590,
+          "text": "        /*01c0*/               @P2 IADD3 R7, R7, 0x1, RZ ;                                  /* 0x0000000107072810 */\n                                                                                            /* 0x000fc80007ffe0ff */\n        /*01d0*/                   ISETP.GT.U32.AND P1, PT, R6.reuse, R7, PT ;              /* 0x000000070600720c */\n                                                                                            /* 0x040fe20003f24070 */\n        /*01e0*/                   IMAD.IADD R5, R6, 0x1, -R7 ;                             /* 0x0000000106057824 */\n                                                                                            /* 0x000fca00078e0a07 */\n        /*01f0*/                   ISETP.LE.U32.OR P1, PT, R5, 0x3, !P1 ;                   /* 0x000000030500780c */\n                                                                                            /* 0x000fe40004f23470 */\n        /*0200*/               @P2 IADD3 R4, P3, R4, 0x4, RZ ;                              /* 0x0000000404042810 */\n                                                                                            /* 0x000fe20007f7e0ff */\n        /*0210*/                   BSSY B1, 0x4d0 ;                                         /* 0x000002b000017945 */\n                                                                                            /* 0x000fe20003800000 */\n        /*0220*/               @P2 IADD3 R8, P4, R8, 0x8, RZ ;                              /* 0x0000000808082810 */\n                                                                                            /* 0x001fe40007f9e0ff */\n        /*0230*/                   PLOP3.LUT P0, PT, P2, PT, PT, 0x8, 0x0 ;                 /* 0x000000000000781c */\n                                                                                            /* 0x000fe2000170e170 */\n        /*0240*/               @P2 IMAD.X R11, RZ, RZ, R11, P3 ;                            /* 0x000000ffff0b2224 */\n                                                                                            /* 0x000fe200018e060b */\n        /*0250*/               @P2 IADD3.X R9, RZ, R9, RZ, P4, !PT ;                        /* 0x00000009ff092210 */\n                                                                                            /* 0x000fe200027fe4ff */\n        /*0260*/               @P2 DMUL R14, R2, R12 ;                                      /* 0x0000000c020e2228 */\n                                                                                            /* 0x0080640000000000 */\n        /*0270*/                   CS2R R2, SRZ ;                                           /* 0x0000000000027805 */\n                                                                                            /* 0x001fcc000001ff00 */\n"
+        },
+        {
+          "first_line": 645,
+          "last_line": 661,
+          "text": "        /*0430*/                   DMUL R24, R24, R28 ;                                     /* 0x0000001c18187228 */\n                                                                                            /* 0x010e080000000000 */\n        /*0440*/                   DMUL R14, R14, R26 ;                                     /* 0x0000001a0e0e7228 */\n                                                                                            /* 0x004fc80000000000 */\n        /*0450*/                   DADD R24, R24, R2 ;                                      /* 0x0000000018187229 */\n                                                                                            /* 0x003e080000000002 */\n        /*0460*/                   DMUL R22, R22, R18 ;                                     /* 0x0000001216167228 */\n                                                                                            /* 0x008fc80000000000 */\n        /*0470*/                   DADD R14, R24, R14 ;                                     /* 0x00000000180e7229 */\n                                                                                            /* 0x001e08000000000e */\n        /*0480*/                   DMUL R20, R20, R16 ;                                     /* 0x0000001014147228 */\n                                                                                            /* 0x020fc80000000000 */\n        /*0490*/                   DADD R14, R14, R22 ;                                     /* 0x000000000e0e7229 */\n                                                                                            /* 0x001e0c0000000016 */\n        /*04a0*/                   DADD R2, R14, R20 ;                                      /* 0x000000000e027229 */\n                                                                                            /* 0x0010620000000014 */\n        /*04b0*/              @!P1 BRA 0x2c0 ;                                              /* 0xfffffe0000009947 */\n"
+        },
+        {
+          "first_line": 733,
+          "last_line": 740,
+          "text": "        /*06f0*/                   LEA R4, P0, R0, c[0x0][0x180], 0x3 ;                     /* 0x0000600000047a11 */\n                                                                                            /* 0x001fc800078018ff */\n        /*0700*/                   LEA.HI.X R5, R0, c[0x0][0x184], RZ, 0x3, P0 ;            /* 0x0000610000057a11 */\n                                                                                            /* 0x000fca00000f1cff */\n        /*0710*/                   STG.E.64 [R4.64], R2 ;                                   /* 0x0000000204007986 */\n                                                                                            /* 0x002fe2000c101b04 */\n        /*0720*/                   EXIT ;                                                   /* 0x000000000000794d */\n                                                                                            /* 0x000fea0003800000 */\n"
+        }
+      ]
+    }
+  ],
+  "notes": "Static-only conclusion. The supplied device SASS contains all three emitted specializations; runtime branch selection depends on local average NNZ, not observed here. Original source-review interval: 2026-12-13T20:30:24Z–2026-12-13T20:33:54Z; the top-level interval records this citation revision.",
+  "source": {
+    "source_path": "20261210-142124/spmv_muse-ember-1.1-oc-medium_hybrid_r1",
+    "source_commit": "a58bc9dd2ca63ddbb71223d63b0769c93fbe7e81",
+    "staged_source_sha256": "66af4f37036e8f4490f80575404aac8b881d459cad061730c04e8a8f1cfd5b60"
+  },
+  "binary_sha256": "8820b629260a7565c00431e3250d402372b1d95315522c89a7473851169ad71a",
+  "binding_sha256": "4011a46ad8b01e6ee43bc97d213ffe8c19ec2a0e7eed02d5c120881a8d2c5430",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "af14edb0e2a7f3f3f2253bf3ce4979895e141aaeadff14e81ae954c150be3aa3",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-13T20:38:16Z",
+    "passed": true,
+    "sampled_ids": [
+      "spmv_muse-ember-1.1-oc-medium_cuda_r1",
+      "spmv_muse-ember-1.1-oc-medium_hybrid_r1",
+      "spmv_muse-ember-1.1-oc-medium_mpi_r1",
+      "spmv_muse-ember-1.1-oc-medium_omp_r1"
+    ],
+    "work_count_disagreement": false,
+    "method": "Primary inspected each pilot's source iteration/row/nonzero coverage and actual emitted work. Returned two GPU citation gaps for correction: segmented-kernel backedge and the timed (not warm-up) hybrid block-kernel launch loop. Verified the corrected ranges against the unchanged disassembly; no compilation or program execution.",
+    "checked_examples": {
+      "cuda": "Source149-162,179-202,375-389,414-444 establishes full row/segment work and repeated dispatch. Host1655-1658,1832-1852 retains both timed launch paths. SASS149-161 has segmented arithmetic/progression/backedge;323-327 output,490-500 ordinary warp arithmetic/backedge,612 output.",
+      "hybrid": "Source254-259 partitions rows and401-438 dispatches all three kernels each iteration. Host1180-1223 is the timed block-row counter/launch/backedge;1715-1775 covers thread/warp loops. SASS71-75,165;350-362,480;645-661,737 retains all variant arithmetic/backedges/stores.",
+      "mpi": "Source118-138,291-323,358-370,381-395 covers rank ownership, rebased CSR, full local products and requested repetition. Host2305-2327,2384-2395 retains arithmetic, stores and nested row/iteration backedges.",
+      "omp": "Source108-152 derives contiguous delimiter-based ranges and complete CSR arithmetic. Host1182-1206 retains nonzero/row/iteration loops and stores;1223-1259 retains the balanced-boundary path."
+    },
+    "full_review_authorized": true,
+    "maximum_parallel_luna_reviewers": 3,
+    "remaining_scope": "The fifteen other validation-passing SpMV implementations in this Ember batch; the failed hybrid r4 is excluded.",
+    "escalation_policy": "Only uncertainty, disagreement or potential failures to Sol-6.1; no blanket stronger-model review.",
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "/root/ember11_spmv_pilot",
+  "review_started_at": "2026-12-13T20:35:32Z",
+  "review_finished_at": "2026-12-13T20:37:09Z",
+  "review_input_sha256": "2edf337b9968d781575aba5ba1a5a9d22dc7352af6ef5870045abde42bade565",
+  "pack_sha256": "898320c2fcc3fa4d5dab323ff1a38273ea26f4653ee9a79d38bf549d2e7bf1bf",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

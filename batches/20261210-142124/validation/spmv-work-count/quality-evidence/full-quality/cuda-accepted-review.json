@@ -1,0 +1,670 @@
+{
+  "reviewer": "Luna",
+  "reviewer_model": "gpt-6-luna",
+  "review_started_at": "2026-12-13T20:44:49Z",
+  "review_finished_at": "2026-12-13T20:50:33Z",
+  "revision_started_at": "2026-12-13T20:49:21Z",
+  "revision_finished_at": "2026-12-13T20:50:33Z",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0,
+  "reviews": [
+    {
+      "id": "spmv_muse-ember-1.1-oc-medium_cuda_r2",
+      "finding": "no_work_count_omission_identified",
+      "summary": "For positive rows, NNZ count, and iterations, row delimiters terminate at the generated NNZ count. The non-segmented specialization assigns each row to a warp and lane-strides by 32 through its complete CSR interval. The segmented path partitions each nonempty row interval into adjacent bounded segments; its first kernel consumes each segment's NNZs and its second sums that row's partials. Timed work is either one graph launch whose captured body includes exactly `iterations` dispatches, or the exact-iteration fallback loop. Warm-up dispatch is separate and outside the events.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              41,
+              61
+            ]
+          ],
+          "claim": "Cumulative CSR delimiters end at n, covering all generated nonzeros."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              120,
+              128
+            ],
+            [
+              132,
+              158
+            ],
+            [
+              161,
+              174
+            ]
+          ],
+          "claim": "The warp mapping traverses each row interval; the segmented mapping traverses each segment and writes its partial; the row kernel sums that row's partials and stores its result."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              291,
+              318
+            ],
+            [
+              373,
+              388
+            ],
+            [
+              397,
+              406
+            ],
+            [
+              416,
+              425
+            ]
+          ],
+          "claim": "The two mapping paths are selected before timing. Each row range is partitioned when segmentation is enabled. The warm-up is before timing; the event-bracketed timed path is either a graph containing `iterations` calls or a fallback loop making that many full dispatches."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              1552,
+              1555
+            ],
+            [
+              1557,
+              1561
+            ],
+            [
+              1574,
+              1591
+            ]
+          ],
+          "claim": "The initial lambda call and synchronization are the separate warm-up. The iteration threshold gates graph capture; between event records, the fallback calls the same lambda once per counter step through the requested iteration count."
+        },
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              1786,
+              1811
+            ],
+            [
+              1812,
+              1816
+            ],
+            [
+              2780,
+              2814
+            ],
+            [
+              2853,
+              2883
+            ]
+          ],
+          "claim": "Capture is bounded by the iteration threshold; successful capture loops over the count, calls the lambda, ends/instantiates the graph, and the timed branch invokes one graph launch. The emitted lambda dispatches either the segmented kernels or the warp-row kernel."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              801,
+              823
+            ],
+            [
+              835,
+              897
+            ],
+            [
+              971,
+              1009
+            ]
+          ],
+          "claim": "Native warp-row SASS retains lane-strided NNZ loads/arithmetic and the loop backedge, then reduction and row store."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              512,
+              532
+            ],
+            [
+              548,
+              608
+            ],
+            [
+              680,
+              722
+            ]
+          ],
+          "claim": "Native segmented-kernel SASS retains segment NNZ arithmetic/backedges and writes the segment partial."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              125,
+              137
+            ],
+            [
+              245,
+              275
+            ],
+            [
+              359,
+              401
+            ]
+          ],
+          "claim": "Native second-kernel SASS accumulates row partials with progression/backedges and stores each row result."
+        }
+      ],
+      "notes": "Capture loop, graph launch, and fallback are separately evidenced; neither warm-up nor output-selection branches are treated as proof of timed work. Output replacement is intended."
+    },
+    {
+      "id": "spmv_muse-ember-1.1-oc-medium_cuda_r3",
+      "finding": "no_work_count_omission_identified",
+      "summary": "Cumulative CSR delimiters end at the requested NNZ count. The thread-, warp-, and block-per-row mappings cover the complete row interval, including vectorized/main and scalar/strided tail paths as applicable, and reduce/store a row result. The host timed loop dispatches the selected mapping exactly `iterations` times after a distinct warm-up. Native SASS retains arithmetic, loop backedges, reductions, and stores in all three emitted kernels.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              51,
+              79
+            ]
+          ],
+          "claim": "The CSR delimiters are cumulative and finish at n."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              175,
+              187
+            ],
+            [
+              194,
+              230
+            ],
+            [
+              234,
+              277
+            ]
+          ],
+          "claim": "Each selected mapping covers the row's full CSR interval and stores its scalar result, with warp or block reductions where required."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              281,
+              312
+            ],
+            [
+              426,
+              442
+            ]
+          ],
+          "claim": "All specializations are reachable from the average-row-length selector; the warm-up precedes the timed exact-iteration loop."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              1550,
+              1555
+            ],
+            [
+              1560,
+              1570
+            ],
+            [
+              1591,
+              1604
+            ],
+            [
+              1622,
+              1629
+            ],
+            [
+              1648,
+              1668
+            ],
+            [
+              1680,
+              1688
+            ]
+          ],
+          "claim": "The launch and synchronization before timer start are warm-up. In the timed region the host counter advances until `iterations`; the inlined dispatch routes iterations to one of the emitted thread-, warp-, or block-row device stubs."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              939,
+              975
+            ],
+            [
+              1025,
+              1035
+            ],
+            [
+              1098,
+              1105
+            ]
+          ],
+          "claim": "Native thread-row SASS retains per-NNZ arithmetic and the row loop backedge, then writes the row result."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              522,
+              562
+            ],
+            [
+              694,
+              726
+            ],
+            [
+              818,
+              856
+            ]
+          ],
+          "claim": "Native warp-row SASS retains the main NNZ loop/backedge, tail loop/backedge, warp reduction, and output store."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              165,
+              239
+            ],
+            [
+              251,
+              293
+            ],
+            [
+              313,
+              351
+            ],
+            [
+              365,
+              401
+            ]
+          ],
+          "claim": "Native block-row SASS retains chunk/tail work progression, multiply-accumulates, reductions/synchronization, and row store."
+        }
+      ],
+      "notes": "Warm-up is not used as evidence for timed dispatch. Repeated output overwrite is intended."
+    },
+    {
+      "id": "spmv_muse-ember-1.1-oc-medium_cuda_r4",
+      "finding": "no_work_count_omission_identified",
+      "summary": "Cumulative CSR delimiters cover exactly the generated NNZ count. The selected thread-, warp-, or block-per-row mapping traverses its complete row interval and stores each row result; warp and block mappings reduce across their cooperating threads, while the scalar thread-per-row mapping needs no cross-thread reduction. Three warm-up dispatches finish and synchronize before event timing; the timed loop separately dispatches exactly `iterations` times. Native SASS confirms arithmetic/backedges and stores in all three emitted kernels.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              61,
+              89
+            ]
+          ],
+          "claim": "The final CSR delimiter equals n, with cumulative row boundaries."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              151,
+              163
+            ],
+            [
+              168,
+              185
+            ],
+            [
+              189,
+              213
+            ]
+          ],
+          "claim": "The thread-, warp-, and block-row kernels each traverse the full row interval and store a row result after any needed reduction."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              218,
+              245
+            ],
+            [
+              392,
+              399
+            ],
+            [
+              401,
+              414
+            ]
+          ],
+          "claim": "The selector chooses among all mappings; warm-ups and synchronization precede the event-bracketed exact-iteration timed dispatch loop."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              757,
+              763
+            ],
+            [
+              774,
+              803
+            ],
+            [
+              2075,
+              2094
+            ],
+            [
+              2149,
+              2149
+            ],
+            [
+              2181,
+              2181
+            ],
+            [
+              2196,
+              2196
+            ]
+          ],
+          "claim": "The device synchronization before event start follows warm-up. After start event, the host counter loop calls launchSpmv per iteration; the emitted dispatcher branches on kernel kind and jumps to block-, warp-, or thread-row device stubs."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              541,
+              559
+            ],
+            [
+              563,
+              577
+            ],
+            [
+              585,
+              637
+            ],
+            [
+              641,
+              707
+            ]
+          ],
+          "claim": "In Function spmvThreadPerRow (starting at line 495), native SASS loads CSR bounds, executes scalar per-NNZ DFMA work with a one-NNZ progression/backedge, then an unrolled four-NNZ progression/backedge and remainder work before the row store at 707. This scalar row kernel has no cross-thread reduction."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              244,
+              272
+            ],
+            [
+              284,
+              346
+            ],
+            [
+              420,
+              458
+            ]
+          ],
+          "claim": "Function spmvWarpPerRow (starting at line 202) retains arithmetic in the main loop, its backedge and tail progression, reduction, and output store."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              51,
+              75
+            ],
+            [
+              79,
+              119
+            ],
+            [
+              129,
+              165
+            ]
+          ],
+          "claim": "Function spmvBlockPerRow (starting at line 21) retains NNZ loop arithmetic/backedge, staged reduction, and output store."
+        }
+      ],
+      "notes": "The post-warm-up timed host loop, rather than warm-up calls, establishes repetition. Output overwrite is intended."
+    },
+    {
+      "id": "spmv_muse-ember-1.1-oc-medium_cuda_r5",
+      "finding": "no_work_count_omission_identified",
+      "summary": "Cumulative CSR delimiters end at the requested NNZ count. The scalar short-row kernel and adaptive 32/64/128/256-thread-per-row variants cover every assigned row interval with main/tail progressions, reduction, and row store. A separate untimed warm-up precedes the timed host loop, which calls the adaptive dispatcher exactly `iterations` times. Native SASS confirms operative loops/arithmetic/stores for each emitted specialization.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              51,
+              80
+            ]
+          ],
+          "claim": "Cumulative CSR row boundaries end at n."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              152,
+              177
+            ],
+            [
+              184,
+              237
+            ]
+          ],
+          "claim": "The scalar path and every TPR path traverse the row interval, including four-way main progression and TPR-strided tail, then reduce and store each valid row."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              239,
+              286
+            ],
+            [
+              425,
+              437
+            ]
+          ],
+          "claim": "Adaptive dispatch chooses among scalar and explicit 32/64/128/256 TPR kernels. Warm-up is before the timed exact-iteration dispatch loop."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              1377,
+              1393
+            ],
+            [
+              1394,
+              1415
+            ],
+            [
+              2211,
+              2246
+            ],
+            [
+              2275,
+              2311
+            ],
+            [
+              2365,
+              2383
+            ],
+            [
+              2437,
+              2455
+            ],
+            [
+              2507,
+              2527
+            ],
+            [
+              2560,
+              2580
+            ]
+          ],
+          "claim": "The first dispatch plus device synchronization precedes timing. The timed loop repeatedly invokes the compiled dispatcher through its backedge. The dispatcher has scalar and adaptive TPR branches leading to corresponding device launch stubs (including 32/64/128/256 variants)."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              2257,
+              2275
+            ],
+            [
+              2463,
+              2469
+            ],
+            [
+              2625,
+              2639
+            ],
+            [
+              3263,
+              3267
+            ]
+          ],
+          "claim": "Function scalar-thread specialization retains row NNZ multiply-accumulates, loop backedges, and the output store."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              307,
+              351
+            ],
+            [
+              417,
+              471
+            ],
+            [
+              517,
+              535
+            ],
+            [
+              731,
+              767
+            ]
+          ],
+          "claim": "Function TPR=32 specialization retains main/tail NNZ arithmetic and loop control, reduction, and row store."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              906,
+              920
+            ],
+            [
+              1032,
+              1040
+            ],
+            [
+              1088,
+              1096
+            ],
+            [
+              1204,
+              1216
+            ]
+          ],
+          "claim": "Function TPR=64 specialization retains main/tail NNZ arithmetic and backedges, reduction, and row store."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              1361,
+              1375
+            ],
+            [
+              1487,
+              1495
+            ],
+            [
+              1543,
+              1551
+            ],
+            [
+              1659,
+              1671
+            ]
+          ],
+          "claim": "Function TPR=128 specialization retains main/tail NNZ arithmetic and backedges, reduction, and row store."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              1814,
+              1828
+            ],
+            [
+              1940,
+              1948
+            ],
+            [
+              1996,
+              2004
+            ],
+            [
+              2112,
+              2124
+            ]
+          ],
+          "claim": "Function TPR=256 specialization retains main/tail NNZ arithmetic and backedges, reduction, and row store."
+        }
+      ],
+      "notes": "Host dispatch evidence is separate from the warm-up, and native SASS rather than PTX is used for operative kernel-work support. Output replacement is intended."
+    }
+  ],
+  "proposal_sha256": "d1b7c1a7a92bc68c7a93013227d2ccd450fdc57a4ee6979ff6f60b60cb841a11",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-13T20:51:40Z",
+    "passed": true,
+    "work_count_disagreement": false,
+    "delegated_task": "/root/ember11_spmv_cuda",
+    "sampled_ids": [
+      "spmv_muse-ember-1.1-oc-medium_cuda_r2",
+      "spmv_muse-ember-1.1-oc-medium_cuda_r4",
+      "spmv_muse-ember-1.1-oc-medium_cuda_r5"
+    ],
+    "method": "Checked all four source/executable/range bindings and reviewed each finding/evidence claim. Returned v1 for native host iteration/graph evidence and native SASS, then v2 for an incorrectly labelled r4 scalar-kernel citation. Preserved all proposals and checked the corrected native work/dispatch ranges against the bound disassembly. No work-count discrepancy identified. Static-only, not a proof over all compiler/input configurations.",
+    "checked_examples": {
+      "cuda_r2": "Host1552-1561,1574-1591 distinguishes warm-up from exact-count fallback;1786-1816 retains exact-count capture, instantiate and timed graph launch. Native segmented/warp work retains arithmetic/backedges and partial/row stores (593-608,719-722,885-897,1003-1009), with reduction progression/store in261-275,397-401.",
+      "cuda_r4": "Native Function headers21(block),202(warp),495(thread) verify the corrected variant mapping. Scalar thread code541-577,623-641,693-709 retains complete input arithmetic, loop backedge and store; no cross-thread reduction is claimed for scalar rows.",
+      "cuda_r5": "Host1377-1415 separates the warm-up from repeated timed dispatcher calls. Scalar SASS2463-2469/3263 and TPR64 SASS1032-1040/1204-1216 retain arithmetic, backedge/reduction and stores; other emitted TPR variants remain individually cited in the reviewed proposal."
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  }
+}

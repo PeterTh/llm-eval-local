@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { generationTerminationPath, parseGenerationTermination } from "./generation-termination-data";
+import { generationTerminationPath, generationTimeoutReceiptPaths, parseGenerationTermination } from "./generation-termination-data";
 
 const id = "qtclustering_deepseek-v4.1-flash-oc-high_hybrid_r5";
 const batch = "20261019-134042";
@@ -16,6 +16,69 @@ function fixture(extra: Record<string, unknown> = {}) {
     partial_token_counts: JSON.stringify(counts), termination_record_sha256: createHash("sha256").update(bytes).digest("hex") } };
 }
 const url = "https://example.test/termination.json";
+
+describe("generation budget timeout evidence", () => {
+  const timeoutId = "qtclustering_muse-ember-1.1-oc-medium_omp_r2";
+  function timeoutFixture(nativeExtra: Record<string, unknown> = {}, wrapperExtra: Record<string, unknown> = {},
+    observationExtra: Record<string, unknown> = {}) {
+    const process = {
+      nativeBytes: JSON.stringify({ exit_status: 124, term_signal: null, timeout_seconds: 14400, cli_wall_seconds: 14400.004,
+        generation_started_at: "2026-12-11T18:57:05.644375Z", generation_finished_at: "2026-12-11T22:57:05.648268Z", ...nativeExtra }),
+      wrapperBytes: JSON.stringify({ exit_status: 124, term_signal: null, timeout_seconds: 14400, success: false, ...wrapperExtra }),
+    };
+    const observation = { id: timeoutId, session_id: "session", outcome: "generation_timeout", usage_complete: false,
+      usage_source: "opencode_native_step_finish", token_counts: counts, raw_total_seconds: 14404.73,
+      sha256: { "opencode-process.txt": createHash("sha256").update(process.nativeBytes).digest("hex"),
+        "process-status.txt": createHash("sha256").update(process.wrapperBytes).digest("hex") }, ...observationExtra };
+    const row = { source_batch: "20261210-142124", token_usage_complete: "false", generation_outcome: "generation_timeout",
+      token_usage_session_id: "session", token_usage_source: "opencode_native_step_finish", partial_token_counts: JSON.stringify(counts) };
+    return { row, process, bytes: JSON.stringify(observation) + "\n" };
+  }
+  it("retains a real timeout without inventing a model-termination approval or full cost", () => {
+    const { row, bytes, process } = timeoutFixture();
+    expect(generationTerminationPath(row, timeoutId)).toBe("batches/20261210-142124/generation/observations.jsonl");
+    expect(generationTimeoutReceiptPaths(row, timeoutId)).toEqual({
+      native: `batches/20261210-142124/generation/timeouts/${timeoutId}/opencode-process.json`,
+      wrapper: `batches/20261210-142124/generation/timeouts/${timeoutId}/process-status.json`,
+    });
+    expect(parseGenerationTermination(row, timeoutId, bytes, url, process)).toEqual({
+      outcome: "generation_timeout", reason: "budget_timeout", usageComplete: false, partialTotalTokens: 110,
+      evidenceSha256: createHash("sha256").update(bytes).digest("hex"), evidenceUrl: url,
+    });
+  });
+  it("requires both native receipts and rejects mismatched or duplicate observations", () => {
+    const { row, bytes, process } = timeoutFixture();
+    expect(() => parseGenerationTermination(row, timeoutId, bytes, url)).toThrow(/Missing/);
+    for (const key of ["nativeBytes", "wrapperBytes"] as const) {
+      expect(() => parseGenerationTermination(row, timeoutId, bytes, url, { ...process, [key]: process[key] + " " })).toThrow(/provenance/);
+    }
+    expect(() => parseGenerationTermination(row, timeoutId, bytes + bytes, url, process)).toThrow(/observation/);
+    expect(() => parseGenerationTermination(row, timeoutId, "", url, process)).toThrow(/observation/);
+    expect(() => parseGenerationTermination({ ...row, token_usage_session_id: "another" }, timeoutId, bytes, url, process)).toThrow(/observation/);
+    expect(() => parseGenerationTermination({ ...row, partial_token_counts: JSON.stringify({ ...counts, input_tokens: 101, total_tokens: 111 }) }, timeoutId, bytes, url, process)).toThrow(/observation/);
+    for (const extra of [{ total_tokens: "110" }, { generation_failure_reason: "model_caused_termination" }, { termination_record_sha256: "a".repeat(64) }]) {
+      expect(() => generationTerminationPath({ ...row, ...extra }, timeoutId)).toThrow(/presented as complete/);
+    }
+    expect(() => generationTimeoutReceiptPaths({ ...row, source_batch: "../escape" }, timeoutId)).toThrow(/Unsafe/);
+  });
+  it.each([{ exit_status: 0 }, { term_signal: 9 }, { timeout_seconds: 3600 }, { cli_wall_seconds: 14399 },
+    { cli_wall_seconds: null }, { generation_finished_at: "invalid" }, { generation_started_at: "2026-12-11T19:00:00Z" }])
+    ("rejects a native timeout receipt with inconsistent status or clock: %j", (extra) => {
+      const { row, bytes, process } = timeoutFixture(extra);
+      expect(() => parseGenerationTermination(row, timeoutId, bytes, url, process)).toThrow(/process receipt/);
+    });
+  it.each([{ success: true }, { exit_status: 0 }, { term_signal: 15 }, { timeout_seconds: 3600 }])
+    ("rejects an inconsistent wrapper receipt: %j", (extra) => {
+      const { row, bytes, process } = timeoutFixture({}, extra);
+      expect(() => parseGenerationTermination(row, timeoutId, bytes, url, process)).toThrow(/process receipt/);
+    });
+  it.each([{ outcome: "completed" }, { usage_complete: true }, { session_id: "another" }, { token_counts: {} },
+    { usage_source: "unknown" }, { generation_failure_reason: "model_caused_termination" }])
+    ("rejects conflicting timeout observations: %j", (extra) => {
+      const { row, bytes, process } = timeoutFixture({}, {}, extra);
+      expect(() => parseGenerationTermination(row, timeoutId, bytes, url, process)).toThrow(/observation/);
+    });
+});
 
 describe("generation termination evidence", () => {
   it("does not reinterpret legacy or complete usage", () => {

@@ -210,7 +210,7 @@ test("model scores filters distributions and opens individual runs", async ({ pa
   await expect(page.locator(".score-analysis .chart svg.marks")).toBeVisible();
   await expect(page.locator(".score-analysis .mark-rect path").first()).toBeVisible();
   const scoreRowBands = page.locator(".score-analysis .score_row_bands_marks path");
-  await expect(scoreRowBands).toHaveCount(Math.ceil(defaultModelCount / 2));
+  await expect(scoreRowBands).toHaveCount(Math.floor(defaultModelCount / 2));
 
   const modelMenu = page.locator(".filter-menu").first();
   await modelMenu.locator("summary").click();
@@ -342,7 +342,7 @@ test("performance compares successful timings with a fixed full-cell baseline", 
   expect(pointSizes.diamond).toBeGreaterThan(pointSizes.square!);
 
   const rowBands = chart.locator(".performance_row_bands_marks path");
-  await expect(rowBands).toHaveCount(Math.ceil(defaultModelCount / 2));
+  await expect(rowBands).toHaveCount(Math.floor(defaultModelCount / 2));
   const medianRules = chart.locator(".performance_model_medians_marks path");
   await expect(medianRules).toHaveCount(defaultModelCount);
   const medianBounds = await medianRules.first().boundingBox();

@@ -229,8 +229,8 @@ export interface GenerationTimeRecovery {
 }
 
 export interface GenerationTermination {
-  outcome: "generation_model_terminated";
-  reason: "model_caused_termination" | "model_protocol_failure";
+  outcome: "generation_model_terminated" | "generation_timeout";
+  reason: "model_caused_termination" | "model_protocol_failure" | "budget_timeout";
   usageComplete: false;
   partialTotalTokens: number;
   evidenceSha256: string;

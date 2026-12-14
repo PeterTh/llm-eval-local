@@ -1,0 +1,107 @@
+{
+  "id": "spmv_muse-ember-1.1-oc-medium_omp_r2",
+  "finding": "no_work_count_omission_identified",
+  "summary": "The parsed -i count is passed to a persistent OpenMP team; each thread recomputes its fixed contiguous CSR row range each pass. Delimiter-based range boundaries partition [0,dim), including the all-empty-NNZ case where one thread covers the rows. Each row's complete NNZ interval is multiplied/accumulated and its output is stored on every requested pass.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          104,
+          121
+        ],
+        [
+          135,
+          159
+        ]
+      ],
+      "claim": "Thread boundaries partition the row range based on monotone cumulative delimiters; the serial row-range kernel processes full CSR intervals and stores outputs.",
+      "sha256": "e6b0f35761a84de540d7a551f7358e5cbafb5b3a39cad64c99cda3dd2f90b178",
+      "git_blob": "0c7a87acb59c57816ec32568dbb904503a4ed412"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          165,
+          179
+        ],
+        [
+          236,
+          273
+        ],
+        [
+          315,
+          323
+        ]
+      ],
+      "claim": "Parses -i and invokes a persistent team whose outer iteration loop calls spmvRows on each thread's assigned range.",
+      "sha256": "e6b0f35761a84de540d7a551f7358e5cbafb5b3a39cad64c99cda3dd2f90b178",
+      "git_blob": "0c7a87acb59c57816ec32568dbb904503a4ed412"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "Compiled worker derives thread row boundaries, loops over row/NNZ data, multiplies/adds and stores each result, and branches back on the requested iteration count.",
+      "complete_dump_sha256": "82d83e79ba3e60d6c3b676a7c5ea41e427c07bcd43137ed3cbf658d12ed45b8e",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/ember11-spmv-review-20261213-1657514-tv7p9o/executables/spmv_muse-ember-1.1-oc-medium_omp_r2/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 1047,
+          "last_line": 1055,
+          "text": "    2041:\tinc    %r13d\n    2044:\tsar    $0x2,%rcx\n    2048:\tdec    %ecx\n    204a:\tcmp    %r13d,%esi\n    204d:\tjg     2113 <spmvCpuRepeated(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, unsigned int, double*) [clone ._omp_fn.0]+0x163>\n    2053:\ttest   %r12d,%r12d\n    2056:\tje     1ff1 <spmvCpuRepeated(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, unsigned int, double*) [clone ._omp_fn.0]+0x41>\n    2058:\tcmp    %ebx,%ecx\n    205a:\tjae    1ff1 <spmvCpuRepeated(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, unsigned int, double*) [clone ._omp_fn.0]+0x41>\n"
+        },
+        {
+          "first_line": 1073,
+          "last_line": 1099,
+          "text": "    20a0:\tmov    (%r11,%r14,1),%eax\n    20a4:\tmov    (%r10,%r14,1),%edx\n    20a8:\tcmp    %edx,%eax\n    20aa:\tjae    2160 <spmvCpuRepeated(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, unsigned int, double*) [clone ._omp_fn.0]+0x1b0>\n    20b0:\tdec    %edx\n    20b2:\tlea    0x0(%r13,%rax,4),%r8\n    20b7:\tlea    0x0(%rbp,%rax,8),%rsi\n    20bc:\tvxorpd %xmm1,%xmm1,%xmm1\n    20c0:\tsub    %eax,%edx\n    20c2:\txor    %eax,%eax\n    20c4:\tdata16 cs nopw 0x0(%rax,%rax,1)\n    20cf:\tnop\n    20d0:\tmov    (%r8,%rax,4),%r15d\n    20d4:\tvmovsd (%rdi,%r15,8),%xmm0\n    20da:\tmov    %rax,%r15\n    20dd:\tvmulsd (%rsi,%rax,8),%xmm0,%xmm0\n    20e2:\tinc    %rax\n    20e5:\tvaddsd %xmm0,%xmm1,%xmm1\n    20e9:\tcmp    %r15,%rdx\n    20ec:\tjne    20d0 <spmvCpuRepeated(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, unsigned int, double*) [clone ._omp_fn.0]+0x120>\n    20ee:\tvmovsd %xmm1,(%r9,%r14,2)\n    20f4:\tadd    $0x4,%r14\n    20f8:\tcmp    %r14,%rbx\n    20fb:\tjne    20a0 <spmvCpuRepeated(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, unsigned int, double*) [clone ._omp_fn.0]+0xf0>\n    20fd:\tinc    %ecx\n    20ff:\tcmp    %ecx,%r12d\n    2102:\tjne    2090 <spmvCpuRepeated(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, unsigned int, double*) [clone ._omp_fn.0]+0xe0>\n"
+        }
+      ]
+    }
+  ],
+  "notes": "Static source and existing host-disassembly review only; repeated y overwrite is intentional.",
+  "source": {
+    "source_path": "20261210-142124/spmv_muse-ember-1.1-oc-medium_omp_r2",
+    "source_commit": "a58bc9dd2ca63ddbb71223d63b0769c93fbe7e81",
+    "staged_source_sha256": "a584fda3a429158fa840552914f945da255b74c907e25190b2e411c926097e81"
+  },
+  "binary_sha256": "f2e97548543a1bd25d8bbf1921d5f58dbbd8bd1b1fddcd384f2732d3fc443895",
+  "binding_sha256": "8554adc1f2a847fff36c0579796f08fba63dc623c2769751a5182047f88bd44b",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "cc6d0254a4322f1fb4b153bb5f550c6cd344310c5b99cca3c6c396107aaf463c",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-13T20:43:10Z",
+    "passed": true,
+    "work_count_disagreement": false,
+    "sampled_ids": [
+      "spmv_muse-ember-1.1-oc-medium_mpi_r2",
+      "spmv_muse-ember-1.1-oc-medium_omp_r5"
+    ],
+    "method": "Checked all eight source/executable/range bindings and reviewed each proposed finding and evidence claim; directly inspected one MPI and one OpenMP implementation's complete row-ownership and requested-iteration paths plus emitted arithmetic, stores and nested backedges. No work-count discrepancy identified. Static-only review, not a proof over all compiler/input configurations.",
+    "checked_examples": {
+      "mpi_r2": "Source103-116,250-290,348-359: complete contiguous CSR row partitions and requested repetitions; host2307-2316 links clock to timed loop,2614-2649 retains NNZ arithmetic/store and row/iteration backedges.",
+      "omp_r5": "Source103-153,321-339: monotone complete thread row bounds and per-thread requested repetitions; host1240-1268 retains actual multiply/add/store, NNZ/row/iteration loops."
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "/root/ember11_spmv_pilot",
+  "review_started_at": "2026-12-13T20:38:28Z",
+  "review_finished_at": "2026-12-13T20:41:31Z",
+  "review_input_sha256": "e80776e513f988b6d68e290fc4c297d18e2db2440f67bc543ec3bff6b558a1e6",
+  "pack_sha256": "4d3519fbf43d22d105e75223e41b9d5334bf788e0acc03295c03506e8045a3fd",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

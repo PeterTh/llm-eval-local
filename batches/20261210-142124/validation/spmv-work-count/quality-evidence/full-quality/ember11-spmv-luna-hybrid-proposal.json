@@ -1,0 +1,137 @@
+{
+  "reviewer": "Codex",
+  "reviewer_model": "gpt-6-luna",
+  "review_started_at": "2026-12-13T20:39:09Z",
+  "review_finished_at": "2026-12-13T20:43:09Z",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0,
+  "reviews": [
+    {
+      "id": "spmv_muse-ember-1.1-oc-medium_hybrid_r2",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The input-derived CSR ends at nItems; contiguous row boundaries partition rows from 0 through numRows, and the matching nnz delimiters partition the full [0,nItems) storage across ranks. Each rank rebases its CSR pointers and dispatches a selected row-per-thread or warp-per-row kernel on every timed iteration. Both emitted variants retain row-bounded NNZ accumulation, reduction as needed, and a row result store. The pre-timer warm-up is separate from the repeated timed launch loop.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[73, 96], [312, 313]],
+          "claim": "Root constructs CSR row delimiters with the terminal delimiter equal to n; nItems is derived from the requested matrix dimensions and sparsity."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[346, 367], [388, 394]],
+          "claim": "Rank rowStarts begin at row 0 and end at numRows; each rank takes adjacent row and nnz intervals, with the final nnz endpoint fixed to nItems64, and local row pointers are rebased to its local nnz base."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[106, 145], [147, 168], [456, 468]],
+          "claim": "Each kernel accumulates the CSR range for its owned row and writes its sum; launchSpmv selects a kernel for the rank slice. One launch is synchronized before timing, then launchSpmv is called inside the iterations loop."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "host-assembly.txt",
+          "ranges": [[1717, 1729], [1749, 1778]],
+          "claim": "A launch followed by stream synchronization occurs before the barrier/timer; after the timer begins, the repeated launchSpmv call is inside a counter-controlled loop whose backedge returns to the launch."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [[34, 44], [90, 92], [144, 152], [210, 222]],
+          "claim": "Row-per-thread code loads row bounds, performs fused multiply-add accumulation with an NNZ-loop backedge, and stores the row result."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [[285, 299], [331, 333], [399, 407], [519, 523]],
+          "claim": "Warp-per-row code checks row bounds, accumulates products across the row's NNZs with a backedge, reduces the lane accumulators, and stores the row result."
+        }
+      ],
+      "notes": "Repeated output overwrite is expected for a fixed vector; all owned rows are recomputed from the complete local CSR slice on each dispatch. This review does not compare timing or performance."
+    },
+    {
+      "id": "spmv_muse-ember-1.1-oc-medium_hybrid_r3",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The generated CSR has nItems nonzeros, and adjacent nnz-balanced row bounds cover [0,numRows); each rank receives its corresponding contiguous nnz interval and builds local row pointers from the global delimiters. The timed loop repeatedly dispatches the selected row kernel, with distinct source and emitted control flow for the earlier warm-up. Both emitted specializations retain NNZ arithmetic/backedges and one store per owned row (lane 0 for warp rows).",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[57, 78], [192, 204]],
+          "claim": "CSR generation terminates at n nonzeros; the requested iteration count is parsed into iterations."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[261, 312]],
+          "claim": "rowBounds starts at 0 and ends at numRows; adjacent row and nnz counts/displacements are formed for every rank, then each rank's row-pointer slice is rebased to its nnz base."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[100, 133], [383, 406]],
+          "claim": "Each specialization accumulates its row CSR bounds and stores the row sum; launch chooses by average nnz. The launch at line 399 is the untimed warm-up, whereas line 405 dispatches launch in the timed iterations loop."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "host-assembly.txt",
+          "ranges": [[1691, 1728], [1974, 2002], [2186, 2215]],
+          "claim": "The barrier and timer precede a counter-controlled iteration loop; the launch stubs at 1974-2002 return to the loop increment/backedge. The separate earlier warm-up dispatch at 2186-2215 reaches the post-warm-up synchronization before the barrier, rather than serving as evidence for timed work."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [[41, 53], [97, 99], [149, 159], [217, 229]],
+          "claim": "Thread-per-row specialization loads row delimiters, has NNZ multiply-adds and a loop backedge, then writes the row sum."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [[292, 308], [340, 342], [408, 416], [486, 488], [528, 532]],
+          "claim": "Warp-per-row specialization loads row bounds, accumulates NNZ products over a loop with a backedge, reduces lanes, and stores the row result."
+        }
+      ],
+      "notes": "The evidence establishes repeated timed dispatch rather than relying on the warm-up or output-selection branches. Repeated output overwrite is intentional; this is not a timing comparison."
+    },
+    {
+      "id": "spmv_muse-ember-1.1-oc-medium_hybrid_r5",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The generated CSR spans nItems nonzeros, and contiguous rowOfRank boundaries cover all rows with adjacent delimiter-based nnz slices distributed to each rank. Local segment construction splits each nonempty row into adjacent pieces covering its full NNZ range and represents empty rows explicitly. Every timed runOnce dispatch launches segment arithmetic and then row reduction; emitted code retains segment NNZ arithmetic/progression and stores, plus reduction over each multi-segment row before writing its output. The warm-up call is outside the timer.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[79, 100], [145, 159]],
+          "claim": "CSR generation ends at n and the command-line iteration count is retained for timed repetitions."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[182, 220], [222, 237]],
+          "claim": "Root creates full CSR delimiters; contiguous rowOfRank intervals run from 0 to numRows and each rank's nnz interval is the corresponding pair of CSR delimiters, with adjacent scatter counts/displacements."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[239, 264]],
+          "claim": "Each local row gets at least one segment; nonempty rows are split by advancing pos by take until len is covered, yielding contiguous segment bounds from base through base+len."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[35, 72], [298, 319]],
+          "claim": "The segment kernel accumulates each segment and writes either the single-segment row result or a partial; reduction sums all segment partials for multi-segment rows and writes the row result. runOnce launches both stages, with the initial call at line 308 explicitly warm-up and timed calls inside the loop at line 314."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "host-assembly.txt",
+          "ranges": [[1880, 1928], [1898, 1905], [2272, 2291]],
+          "claim": "After the timed barrier/timestamp, the iteration counter-controlled loop dispatches the segment kernel and follows its launch path; its separate reduction launch is present in the same repeated runOnce body, and the increment/backedge returns for the remaining iterations."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [[431, 449], [467, 509], [577, 585], [719, 727]],
+          "claim": "Segment kernel maps work to bounded segment IDs, accumulates val*x with fused multiply-adds over advancing NNZ positions, retains the loop backedge, then writes output or partial data."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [[18, 22], [38, 50], [74, 83], [398, 402]],
+          "claim": "Reduction kernel maps one thread to each row, loads its segment bounds, sums partials with an increment/backedge, and stores the final row sum."
+        }
+      ],
+      "notes": "The separately emitted warm-up dispatch is not used as evidence for timed work. Multi-segment rows use the reduction output in the timed path; repeated output overwrite is intentional. No timing comparison was made."
+    }
+  ]
+}

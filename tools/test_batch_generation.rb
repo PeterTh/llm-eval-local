@@ -130,6 +130,65 @@ class BatchGenerationTest < Minitest::Test
     assert_raises(RuntimeError) { check.call(row) }
   end
 
+  def test_ember_free_alias_uses_the_canonical_profile_without_inventing_a_paid_route
+    campaign, observation, row = opencode_fixture
+    observation['model'] = 'opencode-go/muse-ember-1.1-free'
+    row['model'] = 'muse-ember-1.1-oc-medium'
+    @release.verify_generation_observations!(campaign, [observation], { 'example' => row })
+    row['model'] = 'muse-ember-1.1-free-oc-medium'
+    assert_raises(RuntimeError) { @release.verify_generation_observations!(campaign, [observation], { 'example' => row }) }
+  end
+
+  def test_opencode_budget_timeout_preserves_partial_usage_and_both_native_receipts
+    campaign, observation, row = opencode_fixture
+    observation.merge!('model' => 'opencode-go/muse-ember-1.1-free', 'outcome' => 'generation_timeout',
+      'usage_complete' => false, 'raw_total_seconds' => 14_404.73, 'total_seconds' => 14_404.73,
+      'retry_backoff_seconds' => 0, 'retry_count' => 0)
+    row.merge!('model' => 'muse-ember-1.1-oc-medium', 'token_usage_complete' => 'false',
+      'generation_outcome' => 'generation_timeout', 'partial_token_counts' => JSON.generate(observation.fetch('token_counts')),
+      'raw_total_time' => '14404.73', 'total_time' => '14404.73', 'agent_retry_backoff_seconds' => '0', 'agent_retry_count' => '0')
+    %w[input_tokens cached_tokens output_tokens total_tokens reasoning_output_tokens cache_write_input_tokens].each { |key| row[key] = nil }
+    native = { 'exit_status' => 124, 'term_signal' => nil, 'timeout_seconds' => 14_400,
+      'generation_started_at' => '2026-12-11T18:57:05Z', 'generation_finished_at' => '2026-12-11T22:57:05Z', 'cli_wall_seconds' => 14_400.0 }
+    wrapper = { 'exit_status' => 124, 'term_signal' => nil, 'timeout_seconds' => 14_400, 'success' => false }
+    Dir.mktmpdir('opencode-budget-timeout-', '/tmp') do |root|
+      @release.instance_variable_set(:@root, root)
+      directory = File.join(root, 'batches', campaign.fetch('id'), 'generation/timeouts/example')
+      FileUtils.mkdir_p(directory)
+      write = lambda do
+        { 'opencode-process' => native, 'process-status' => wrapper }.each do |name, receipt|
+          bytes = JSON.generate(receipt)
+          File.write(File.join(directory, name + '.json'), bytes)
+          observation.fetch('sha256')[name + '.txt'] = Digest::SHA256.hexdigest(bytes)
+        end
+      end
+      check = -> { @release.verify_generation_observations!(campaign, [observation], { 'example' => row }) }
+      write.call
+      check.call
+      row['total_tokens'] = '110'
+      assert_raises(RuntimeError) { check.call }
+      row['total_tokens'] = nil
+      row['partial_token_counts'] = '{}'
+      assert_raises(RuntimeError) { check.call }
+      row['partial_token_counts'] = JSON.generate(observation.fetch('token_counts'))
+      wrapper['exit_status'] = 0
+      write.call
+      assert_raises(RuntimeError) { check.call }
+      wrapper['exit_status'] = 124
+      native['timeout_seconds'] = 7200
+      write.call
+      assert_raises(RuntimeError) { check.call }
+      native['timeout_seconds'] = 14_400
+      native['cli_wall_seconds'] = 100.0
+      write.call
+      assert_raises(RuntimeError) { check.call }
+      native['cli_wall_seconds'] = 14_400.0
+      write.call
+      File.write(File.join(directory, 'process-status.json'), '{}')
+      assert_raises(RuntimeError) { check.call }
+    end
+  end
+
   def test_opencode_rejects_inconsistent_inclusive_counts_and_retry_clock
     campaign, observation, row = opencode_fixture
     check = -> { @release.verify_generation_observations!(campaign, [observation], { 'example' => row }) }
@@ -408,6 +467,8 @@ class BatchGenerationTest < Minitest::Test
       'cache_write_input_tokens' => 0, 'records' => [record], 'pricing_context_policy' => 'flat_context',
       'input_limit_tokens' => 1_048_576, 'complete_programs' => 0, 'incomplete_programs' => 1 }
     check = -> { @release.verify_opencode_context!(campaign, [observation], context) }
+    check.call
+    observation['model'] = 'opencode-go/muse-ember-1.1-free'
     check.call
     context['input_limit_tokens'] = 1_000_000
     assert_raises(RuntimeError) { check.call }

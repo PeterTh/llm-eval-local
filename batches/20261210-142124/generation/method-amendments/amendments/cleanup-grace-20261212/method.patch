@@ -1,0 +1,60 @@
+diff --git a/README.md b/README.md
+index 1c0eac8..fd68fdd 100644
+--- a/README.md
++++ b/README.md
+@@ -146,7 +146,7 @@ Both retain the existing single-agent restrictions and production task budget.
+ 
+ After each harness invocation, the supervisor verifies that the reserved evaluation
+ account has no processes left. Any survivors are sent SIGKILL as that account,
+-with at most two seconds of polling for their disappearance. An already-empty
++with at most five seconds of polling for their disappearance. An already-empty
+ account incurs no wait. Persistent processes (including zombies) stop the campaign
+ with PID/state diagnostics. This cleanup runs outside generation timing and is
+ recorded under `cleanup/`; the pre-launch idle check never kills unrelated sessions.
+diff --git a/lib/generation_cleanup.rb b/lib/generation_cleanup.rb
+index 7bc3c08..0e3b65d 100644
+--- a/lib/generation_cleanup.rb
++++ b/lib/generation_cleanup.rb
+@@ -5,7 +5,7 @@ require "open3"
+ # Never use this to clear an account before the first invocation: it might belong
+ # to an unrelated interactive session. The caller must check that it is idle.
+ class GenerationCleanup
+-  WAIT_SECONDS = 2.0
++  WAIT_SECONDS = 5.0
+   POLL_SECONDS = 0.1
+ 
+   def initialize(user: "llmtest", runner: Open3.method(:capture2e),
+diff --git a/test/test_generation_cleanup.rb b/test/test_generation_cleanup.rb
+index 650e42b..03f1b47 100644
+--- a/test/test_generation_cleanup.rb
++++ b/test/test_generation_cleanup.rb
+@@ -52,10 +52,19 @@ class GenerationCleanupTest < Minitest::Test
+     assert_empty @sleeps
+   end
+ 
++  def test_slow_process_reaping_can_finish_within_the_short_cleanup_bound
++    @listings = Array.new(32, "111\n") + [""]
++    report = @cleanup.verify!
++    assert report.fetch("verified_empty")
++    assert_in_delta 3.1, report.fetch("elapsed_seconds"), 0.000001
++    assert_equal 5.0, report.fetch("wait_limit_seconds")
++    assert_equal 1, report.fetch("signal_attempts").size
++  end
++
+   def test_signal_success_does_not_hide_a_persistent_process_or_zombie
+     @listings = ["111\n"]
+     error = assert_raises(RuntimeError) { @cleanup.verify! }
+-    assert_in_delta 2.0, @now, 0.000001
++    assert_in_delta 5.0, @now, 0.000001
+     assert_match "111", error.message
+     assert_match "Z mpirun", error.message
+     assert_equal 1, @commands.count { |c| c.first == "su" }
+@@ -67,7 +76,7 @@ class GenerationCleanupTest < Minitest::Test
+     error = assert_raises(RuntimeError) { @cleanup.verify! }
+     assert_match '"exit_status"=>1', error.message
+     assert_match "No such process", error.message
+-    assert_in_delta 2.0, @now, 0.000001
++    assert_in_delta 5.0, @now, 0.000001
+   end
+ 
+   def test_process_exit_racing_signal_is_safe_if_the_account_is_verified_empty

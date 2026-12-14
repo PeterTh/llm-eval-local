@@ -1,0 +1,93 @@
+diff --git a/tools/validation_audit/full_array_adapters.rb b/tools/validation_audit/full_array_adapters.rb
+index fdb5016..e5d62c0 100644
+--- a/tools/validation_audit/full_array_adapters.rb
++++ b/tools/validation_audit/full_array_adapters.rb
+@@ -95,7 +95,12 @@ module ValidationAudit
+         'location' => '_Z23printDistributedResultsRK5WorldiPKiiP19ompi_communicator_t+0x5d9',
+         'abi' => 'register_count', 'start_register' => 'r10', 'count_register' => 'rdx',
+         'name' => 'EnergyRowSegment', 'instruction_hex' => '4c89d1',
+-        'assembly' => 'unstructured_root_row_segments' }
++        'assembly' => 'unstructured_root_row_segments' },
++      'a261b7a2ef267cd574a344ca666c78ed391103d852318a2105bd6b8cd628a074' => {
++        'location' => 'main+0x2c8c', 'abi' => 'register_offset_count',
++        'start_register' => 'r9', 'offset_register' => 'rax', 'count_register' => 'rdi',
++        'name' => 'CholeskyOutputRow', 'instruction_hex' => '4901c2',
++        'assembly' => 'cholesky_root_individual_rows' }
+     }.freeze
+     # nvcc embeds its process ID in a non-allocated .strtab FILE symbol. For
+     # this inspected ELF only, normalize those eight ASCII hex digits in a
+@@ -151,7 +156,7 @@ module ValidationAudit
+             %w[-v -r -x 65 -y 61 -z 67 -i 21]
+           when 'black_scholes_contiguous_rank_blocks', 'black_scholes_hybrid_rank_blocks'
+             %w[-v -r -n 10003]
+-          when 'cholesky_root_row_stripes'
++          when 'cholesky_root_row_stripes', 'cholesky_root_individual_rows'
+             %w[-v -r -n 513]
+           when 'unstructured_root_row_segments'
+             %w[-v -r -n 33 -i 513]
+diff --git a/tools/validation_audit/full_array_capture.rb b/tools/validation_audit/full_array_capture.rb
+index 999b763..04b36e3 100644
+--- a/tools/validation_audit/full_array_capture.rb
++++ b/tools/validation_audit/full_array_capture.rb
+@@ -150,6 +150,10 @@ module ValidationAudit
+             raise 'Unexpected streamed topology' unless backend == 'mpi'
+             assemble_root_stream(fragments, local, name: 'CholeskyL', fragment_name: 'CholeskyRowStripe',
+               counts: [513 * 64] * 8 + [513])
++          when 'cholesky_root_individual_rows'
++            raise 'Unexpected streamed topology' unless backend == 'mpi'
++            assemble_root_stream(fragments, local, name: 'CholeskyL', fragment_name: 'CholeskyOutputRow',
++              counts: [513] * 513)
+           when 'stencil_root_output_blocks'
+             raise 'Unexpected streamed topology' unless backend == 'hybrid'
+             assemble_root_stream(fragments, local, name: 'Grid', fragment_name: 'GridOutputBlock',
+diff --git a/tools/validation_audit/full_array_observer.py b/tools/validation_audit/full_array_observer.py
+index 5720f21..715b1b4 100644
+--- a/tools/validation_audit/full_array_observer.py
++++ b/tools/validation_audit/full_array_observer.py
+@@ -91,13 +91,20 @@ class ArrayBoundary(gdb.Breakpoint):
+                 start, count = [struct.unpack("<Q", bytes(inferior.read_memory(
+                     register("rbp") + offset, 8)))[0] for offset in offsets]
+                 length = count * self.width
+-            elif abi in ("register_bounds", "register_count"):
++            elif abi in ("register_bounds", "register_count", "register_offset_count"):
+                 valid = {"rax", "rbx", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"}
+                 limit_key = "end_register" if abi == "register_bounds" else "count_register"
+                 if not {self.entry["start_register"], self.entry[limit_key]} <= valid:
+                     raise RuntimeError("Unsupported pointer registers")
+                 start = register(self.entry["start_register"])
+                 limit = register(self.entry[limit_key])
++                if abi == "register_offset_count":
++                    if self.entry["offset_register"] not in valid:
++                        raise RuntimeError("Unsupported pointer offset register")
++                    offset = register(self.entry["offset_register"])
++                    if not (0 <= start < 2**64 and 0 <= offset < 2**64 and start + offset < 2**64):
++                        raise RuntimeError("Invalid pointer offset")
++                    start += offset
+                 length = limit - start if abi == "register_bounds" else limit * self.width
+             else:
+                 raise RuntimeError("Unsupported array ABI")
+diff --git a/tools/validation_audit/native_full_array_validation.rb b/tools/validation_audit/native_full_array_validation.rb
+index dde24b2..3e8f56c 100644
+--- a/tools/validation_audit/native_full_array_validation.rb
++++ b/tools/validation_audit/native_full_array_validation.rb
+@@ -44,6 +44,11 @@ module ValidationAudit
+       'full_array_observer.py' => 'f10c7cf0a973a76d53abbe12f3fc333b6b45e1a418630315ec50f1e8393edc74',
+       'full_array_adapters.rb' => '240a6913fbe5818c8290b960e132eb3d425ee8c440362c5e0aea4f9625b36d9b'
+     ).freeze
++    PRE_EMBER_ROOT_ROWS_METHOD = PRE_ROOT_STREAMS_METHOD.merge(
++      'native_full_array_validation.rb' => '0d256df7d9fb6dafcdb531f95c36114b9ab8c781c5209625f9bf47fd22cbdd02',
++      'full_array_capture.rb' => '7f69a1a39a92340b288f875aefd736d386a5d21865e39f95aa0541e463653c05',
++      'full_array_adapters.rb' => '5e12aaf63b833aeec0061623fec31adf6984122ceed02ee4584c771968c23390'
++    ).freeze
+     module_function
+ 
+     def definition(benchmark)
+@@ -61,6 +66,8 @@ module ValidationAudit
+ 
+     def compatible_methods?(recorded, binary_sha256:)
+       return true if recorded == methods
++      return false if binary_sha256 == 'a261b7a2ef267cd574a344ca666c78ed391103d852318a2105bd6b8cd628a074'
++      return true if recorded == PRE_EMBER_ROOT_ROWS_METHOD
+       return false if %w[5b471ff955d3c774a1adc312adad47f0b6aa68b7bad2b5208047920dd16f44ed
+         dc81d125d0757eb30e806f30a1fe2ea22e5ec67f93f1e4d270c2acfd111fc5ff
+         3852a7656f9bebb362f08e15fa4beafd1548b0bf476756cac02a02883b4fda25].include?(binary_sha256)

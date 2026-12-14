@@ -3,6 +3,39 @@ require "minitest/autorun"
 require_relative "export_opencode_supplement"
 
 class OpenCodeSupplementTest < Minitest::Test
+  def test_overlay_inventory_can_be_bound_through_the_checked_manifest
+    Dir.mktmpdir('opencode-overlay-', '/tmp') do |source|
+      FileUtils.mkdir_p(File.join(source, 'final'))
+      %w[inventory.jsonl final/metadata.yaml final/decisions.jsonl].each do |name|
+        File.write(File.join(source, name), "fixture #{name}\n")
+      end
+      inventory = File.join(source, 'inventory.jsonl')
+      manifest_path = File.join(source, 'manifest.yaml')
+      manifest = { 'generated_source' => { 'commit' => 'a' * 40 },
+        'artifacts' => { 'inventory_sha256' => LocalEvalArtifact.sha256(inventory) } }
+      File.write(manifest_path, YAML.dump(manifest))
+      report = { 'input_sha256' => %w[manifest.yaml final/metadata.yaml final/decisions.jsonl].to_h do |name|
+        path = File.join(source, name)
+        [path, LocalEvalArtifact.sha256(path)]
+      end }
+      assert_equal manifest, OpenCodeSupplement.verify_decision_overlay!(source, report, 'a' * 40)
+      assert_raises(RuntimeError) { OpenCodeSupplement.verify_decision_overlay!(source, report, 'b' * 40) }
+      report['input_sha256'][inventory] = '0' * 64
+      assert_raises(RuntimeError) { OpenCodeSupplement.verify_decision_overlay!(source, report, 'a' * 40) }
+      report['input_sha256'].delete(inventory)
+      File.write(inventory, "changed\n")
+      assert_raises(RuntimeError) { OpenCodeSupplement.verify_decision_overlay!(source, report, 'a' * 40) }
+      File.write(inventory, "fixture inventory.jsonl\n")
+      manifest['artifacts'].delete('inventory_sha256')
+      File.write(manifest_path, YAML.dump(manifest))
+      assert_raises(RuntimeError) { OpenCodeSupplement.verify_decision_overlay!(source, report, 'a' * 40) }
+      report['input_sha256'][manifest_path] = LocalEvalArtifact.sha256(manifest_path)
+      assert_raises(RuntimeError) { OpenCodeSupplement.verify_decision_overlay!(source, report, 'a' * 40) }
+      report['input_sha256'][inventory] = LocalEvalArtifact.sha256(inventory)
+      assert_equal manifest, OpenCodeSupplement.verify_decision_overlay!(source, report, 'a' * 40)
+    end
+  end
+
   def test_original_and_amended_method_manifests_bind_their_own_bytes
     initial = { "README.md" => "initial method", "same.rb" => "unchanged" }
     amended = initial.merge("README.md" => "advertised output limits", "new.rb" => "new helper")
@@ -49,6 +82,12 @@ class OpenCodeSupplementTest < Minitest::Test
       replicated-work-extra-luna-20261101 replicated-work-sol61-20261101 replicated-broadcast-luna-20261101], beam.fetch("supplemental_audits")
     assert_equal %w[replicated-work-final-20261101 replicated-broadcast-final-20261101], beam.fetch("decision_overlays")
     assert_equal "final-replica-correction-selection-20261101.json", beam.fetch("replica_selection")
+    ember = OpenCodeSupplement.configuration('20261210-142124')
+    assert_equal 'a58bc9dd2ca63ddbb71223d63b0769c93fbe7e81', ember.fetch('original')
+    assert_equal '20261213-muse-ember11-opencode-medium', ember.fetch('audit_id')
+    assert_equal %w[cholesky-representation-sol61], ember.fetch('supplemental_audits')
+    assert_equal %w[cholesky-representation-sol61], ember.fetch('decision_overlays')
+    assert_nil ember['replica_selection']
     assert_nil haiku["context_summary"]
     assert_nil haiku["audit_report"]
     assert_nil haiku["supplemental_audits"]

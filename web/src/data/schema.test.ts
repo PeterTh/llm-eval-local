@@ -38,6 +38,14 @@ describe("runtime dataset validation", () => {
     expect(runShardSchema.parse([{ ...run, generationTermination: { ...run.generationTermination, reason: "model_protocol_failure" } }])[0]!.generationTermination?.reason).toBe("model_protocol_failure");
     expect(() => runShardSchema.parse([{ ...run, generationTermination: { ...run.generationTermination, reason: "unknown" } }])).toThrow();
   });
+  it("keeps budget timeouts distinct from model-caused termination and scientific outcomes", () => {
+    const run = structuredClone(runsFixture[0]!);
+    run.generationTermination = { outcome: "generation_timeout", reason: "budget_timeout", usageComplete: false,
+      partialTotalTokens: 479884, evidenceSha256: "b".repeat(64), evidenceUrl: "https://example.test/observations.jsonl" };
+    expect(runShardSchema.parse([run])[0]).toEqual(run);
+    expect(() => runShardSchema.parse([{ ...run, generationTermination: { ...run.generationTermination, reason: "model_caused_termination" } }])).toThrow();
+    expect(() => runShardSchema.parse([{ ...run, generationTermination: { ...run.generationTermination, outcome: "generation_model_terminated" } }])).toThrow();
+  });
   it("preserves generation recovery without treating unknown wrapper status as success", () => {
     const run = structuredClone(runsFixture[0]!);
     run.generationTimeRecovery = { source: "claude_result_duration_ms", wrapperExitStatusAvailable: false,

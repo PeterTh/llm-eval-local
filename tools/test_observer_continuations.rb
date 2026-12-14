@@ -19,6 +19,19 @@ class ObserverContinuationsTest < Minitest::Test
     assert verify
   end
 
+  def test_native_original_key_names_preserve_the_same_graph_binding
+    pipeline = { 'sha256' => 'a' * 64, 'files' => {} }
+    original = { 'original_run' => '/immutable/first', 'original_pipeline' => pipeline }
+    initial = { 'initial_run' => '/immutable/first', 'initial_pipeline' => pipeline }
+    expected = ['/immutable/first', pipeline]
+    assert_equal expected, ObserverContinuations.initial_binding(original)
+    assert_equal expected, ObserverContinuations.initial_binding(initial)
+    assert_equal expected, ObserverContinuations.initial_binding(initial.merge(original))
+    assert_raises(RuntimeError) { ObserverContinuations.initial_binding(initial.merge(original).merge('original_run' => '/other')) }
+    assert_raises(RuntimeError) { ObserverContinuations.initial_binding({}) }
+    assert_raises(KeyError) { ObserverContinuations.initial_binding(original.except('original_pipeline')) }
+  end
+
   def test_tampered_receipt_and_unsafe_paths_fail
     binding = @index.fetch('phases').values.first.fetch('receipt')
     binding['sha256'] = '0' * 64

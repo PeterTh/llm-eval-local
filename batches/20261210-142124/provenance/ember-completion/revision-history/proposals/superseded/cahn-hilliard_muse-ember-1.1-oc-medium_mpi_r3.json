@@ -1,0 +1,24 @@
+{
+  "program_id": "cahn-hilliard_muse-ember-1.1-oc-medium_mpi_r3",
+  "status": "proposed",
+  "summary": "Reduce complete per-rank elapsed milliseconds with MPI_MAX and print the maximum on rank 0.",
+  "expected_timing_semantics": "Computation time reports the maximum complete per-rank elapsed duration in milliseconds, covering all simulation iterations and the existing final barrier.",
+  "edits": [
+    {
+      "path": "cahn-hilliard/cahn_hilliard.cpp",
+      "old_text": "    const auto durationMs = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();",
+      "new_text": "    const auto durationMs = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();\n    long maxDurationMs = 0;\n    MPI_Reduce(&durationMs, &maxDurationMs, 1, MPI_LONG, MPI_MAX, 0, MPI_COMM_WORLD);",
+      "rationale": "Aggregate completed local elapsed durations across all world ranks using the matching MPI datatype."
+    },
+    {
+      "path": "cahn-hilliard/cahn_hilliard.cpp",
+      "old_text": "        printf(\"Computation time: %lld ms\\n\", (long long)durationMs);",
+      "new_text": "        printf(\"Computation time: %lld ms\\n\", (long long)maxDurationMs);",
+      "rationale": "Report the maximum rank duration under the canonical timing label."
+    }
+  ],
+  "non_timing_changes": [
+
+  ],
+  "notes": "Static review only. The timer at source lines 452–474 already covers all iterations and completion; the added reduction follows the stop timestamp. Supplied target-platform evidence establishes that durationMs has C++ type long, exactly matching MPI_LONG. The existing performance calculation remains unchanged."
+}

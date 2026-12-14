@@ -1,7 +1,9 @@
 # frozen_string_literal: true
+require 'time'
 require_relative "artifact_common"
 require_relative "codex_usage_records"
 require_relative "observer_continuations"
+require_relative "generation_method_amendments"
 require_relative "../method/external-validation/tools/timing_audit/lib/external_validation_exclusions"
 
 # Checks retained batch evidence without needing the native workspace or Git sources.
@@ -59,8 +61,12 @@ module BatchVerification
     raise 'Native SpMV inventory changed' unless completion.fetch('inventory_sha256') == files.fetch('native-spmv-inventory.json') &&
       completion.fetch('authorization_sha256') == files.fetch('authorization.json') &&
       completion.fetch('review_sha256').keys.sort == expected &&
-      inventory.fetch('rows').map { |row| row.fetch('id') }.sort == expected &&
-      inventory.fetch('validation_manifest_sha256') == sha256(path(campaign.fetch('manifest')))
+      inventory.fetch('rows').map { |row| row.fetch('id') }.sort == expected
+    if inventory.fetch('validation_manifest_sha256') != sha256(path(campaign.fetch('manifest')))
+      continuation = JSON.parse(File.read(path(campaign.fetch('observer_continuations'))))
+      ObserverContinuations.verify_validation_reuse(root: @root, campaign: campaign, index: continuation,
+        inventory: inventory, records: original)
+    end
     inventory.fetch('rows').each do |row|
       id = row.fetch('id')
       review_name = "reviews/#{id}.json"
@@ -140,6 +146,29 @@ module BatchVerification
       row.fetch('generation_failure_reason') == reason && observation.fetch('generation_failure_reason') == reason &&
       row.fetch('termination_record_sha256') == digest &&
       JSON.parse(row.fetch('partial_token_counts')) == observation.fetch('token_counts')
+  end
+
+  def verify_opencode_timeout!(campaign, observation, row)
+    id = observation.fetch('id')
+    raise "unsafe generation timeout identity #{id}" unless id.match?(/\A[a-zA-Z0-9_.-]+\z/) && campaign.fetch('id').match?(/\A\d{8}-\d{6}\z/)
+    raise "generation timeout accounting differs #{id}" unless observation.fetch('outcome') == 'generation_timeout' &&
+      observation.fetch('usage_complete') == false && row.fetch('token_usage_complete') == 'false' &&
+      row.fetch('generation_outcome') == 'generation_timeout' &&
+      JSON.parse(row.fetch('partial_token_counts')) == observation.fetch('token_counts') &&
+      %w[generation_failure_reason termination_record_sha256].all? { |key| observation[key].nil? && row[key].to_s.empty? }
+    native, wrapper = %w[opencode-process process-status].map do |name|
+      file = path("#{evidence_base(campaign)}/generation/timeouts/#{id}/#{name}.json")
+      digest = observation.fetch('sha256').fetch("#{name}.txt")
+      raise "generation timeout receipt changed #{id}/#{name}" unless digest.match?(/\A[0-9a-f]{64}\z/) && sha256(file) == digest
+      JSON.parse(File.read(file))
+    end
+    raise "generation timeout process result differs #{id}" unless [native, wrapper].all? { |entry|
+      entry.fetch('exit_status') == 124 && entry.fetch('term_signal').nil? && entry.fetch('timeout_seconds') == 14_400
+    } && wrapper.fetch('success') == false
+    elapsed = native.fetch('cli_wall_seconds')
+    raise "generation timeout clock differs #{id}" unless elapsed.is_a?(Numeric) && elapsed.finite? && elapsed >= 14_400 &&
+      observation.fetch('raw_total_seconds') >= elapsed &&
+      ((Time.parse(native.fetch('generation_finished_at')) - Time.parse(native.fetch('generation_started_at'))) - elapsed).abs < 0.001
   end
 
   def verify_generation_recovery!(campaign, observation, row)
@@ -247,13 +276,14 @@ module BatchVerification
       elsif campaign['generation_harness'] == 'opencode'
         provider, model = observation.fetch('model').split('/', 2)
         profile_model = { 'opencode-go/claude-haiku-5-5' => 'claude-haiku-5.5',
-          'opencode-go/beam-free' => 'beam-1.0' }.fetch(observation.fetch('model'), model)
+          'opencode-go/beam-free' => 'beam-1.0', 'opencode-go/muse-ember-1.1-free' => 'muse-ember-1.1' }.fetch(observation.fetch('model'), model)
         complete = observation.fetch('usage_complete')
+        outcome = observation.fetch('outcome')
         raise "OpenCode generation identity differs #{id}" unless %w[openai opencode-go].include?(provider) &&
           model && !model.empty? && !model.include?('/') &&
           row.fetch('model') == "#{profile_model}-oc-#{observation.fetch('reasoning_effort')}" &&
           [true, false].include?(complete) && observation.fetch('usage_available') == true &&
-          observation.fetch('outcome') == (complete ? 'completed' : 'generation_model_terminated') &&
+          (complete ? outcome == 'completed' : %w[generation_model_terminated generation_timeout].include?(outcome)) &&
           observation.fetch('usage_source') == 'opencode_native_step_finish'
         if complete
           raise "unexpected incomplete usage metadata #{id}" unless
@@ -261,6 +291,8 @@ module BatchVerification
             ['', 'completed'].include?(row['generation_outcome'].to_s) &&
             %w[partial_token_counts generation_failure_reason termination_record_sha256].all? { |key| row[key].to_s.empty? } &&
             %w[generation_failure_reason termination_record_sha256].all? { |key| observation[key].nil? }
+        elsif outcome == 'generation_timeout'
+          verify_opencode_timeout!(campaign, observation, row)
         else
           verify_opencode_termination!(campaign, observation, row)
         end
@@ -278,7 +310,7 @@ module BatchVerification
           adjusted.positive? && (raw - retry_seconds - adjusted).abs < 0.000001 &&
           observation.fetch('retry_count').is_a?(Integer) && observation.fetch('retry_count') >= 0
         names = %w[output.txt timing.txt instruction.txt process-status.txt opencode-config.txt opencode-session.txt opencode-events.txt]
-        names << (complete ? 'opencode-process.txt' : 'generation-termination.txt')
+        names << (outcome == 'generation_model_terminated' ? 'generation-termination.txt' : 'opencode-process.txt')
         names.each do |name|
           raise "OpenCode native metadata digest invalid #{id}/#{name}" unless observation.fetch('sha256').fetch(name).match?(/\A[0-9a-f]{64}\z/)
         end
@@ -314,7 +346,8 @@ module BatchVerification
     by_id = observations.to_h { |row| [row.fetch('id'), row] }
     records = context.fetch('records')
     flat = context.fetch('schema_version') == 2
-    flat_limits = { 'opencode-go/deepseek-v4.1-flash' => 1_000_000, 'opencode-go/beam-free' => 1_048_576 }
+    flat_limits = { 'opencode-go/deepseek-v4.1-flash' => 1_000_000, 'opencode-go/beam-free' => 1_048_576,
+      'opencode-go/muse-ember-1.1-free' => 1_048_576 }
     raise 'OpenCode flat-context pricing policy differs' if flat && !(context.fetch('pricing_context_policy') == 'flat_context' &&
       observations.map { |row| row.fetch('model') }.uniq.size == 1 &&
       observations.all? { |row| flat_limits.key?(row.fetch('model')) && flat_limits[row.fetch('model')] == context.fetch('input_limit_tokens') })
@@ -582,6 +615,10 @@ module BatchVerification
       raise 'generation method file set differs' unless generation_layout.keys.sort == generation.fetch('files').keys.sort
       generation.fetch('files').each do |name, digest|
         raise "generation method changed #{name}" unless sha256(path(generation_layout.fetch(name))) == digest
+      end
+      if generation.fetch('method_amendments', []).any?
+        history = read_json.call('generation/method-amendments/index.json')
+        GenerationMethodAmendments.verify(root: @root, batch_id: campaign.fetch('id'), current: generation, index: history)
       end
       if generation['runtime_amendment']
         runtime = read_json.call('generation/runtime-method-layout.json')

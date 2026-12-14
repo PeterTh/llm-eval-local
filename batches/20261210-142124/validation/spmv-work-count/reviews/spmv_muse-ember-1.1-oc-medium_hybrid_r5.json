@@ -1,0 +1,201 @@
+{
+  "id": "spmv_muse-ember-1.1-oc-medium_hybrid_r5",
+  "finding": "no_work_count_omission_identified",
+  "summary": "The generated CSR spans nItems nonzeros, and contiguous rowOfRank boundaries cover all rows with adjacent delimiter-based nnz slices distributed to each rank. Local segment construction splits each nonempty row into adjacent pieces covering its full NNZ range and represents empty rows explicitly. Every timed runOnce dispatch launches segment arithmetic and then row reduction; emitted code retains segment NNZ arithmetic/progression and stores, plus reduction over each multi-segment row before writing its output. The warm-up call is outside the timer.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          79,
+          100
+        ],
+        [
+          145,
+          159
+        ]
+      ],
+      "claim": "CSR generation ends at n and the command-line iteration count is retained for timed repetitions.",
+      "sha256": "7deee5026beb3385477d11428aece44f9d092b64b3b0555d03f74ac471c92170",
+      "git_blob": "496972bfdf404dbd2c85000e1bdf4ee01b31a29b"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          182,
+          220
+        ],
+        [
+          222,
+          237
+        ]
+      ],
+      "claim": "Root creates full CSR delimiters; contiguous rowOfRank intervals run from 0 to numRows and each rank's nnz interval is the corresponding pair of CSR delimiters, with adjacent scatter counts/displacements.",
+      "sha256": "7deee5026beb3385477d11428aece44f9d092b64b3b0555d03f74ac471c92170",
+      "git_blob": "496972bfdf404dbd2c85000e1bdf4ee01b31a29b"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          239,
+          264
+        ]
+      ],
+      "claim": "Each local row gets at least one segment; nonempty rows are split by advancing pos by take until len is covered, yielding contiguous segment bounds from base through base+len.",
+      "sha256": "7deee5026beb3385477d11428aece44f9d092b64b3b0555d03f74ac471c92170",
+      "git_blob": "496972bfdf404dbd2c85000e1bdf4ee01b31a29b"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          35,
+          72
+        ],
+        [
+          298,
+          319
+        ]
+      ],
+      "claim": "The segment kernel accumulates each segment and writes either the single-segment row result or a partial; reduction sums all segment partials for multi-segment rows and writes the row result. runOnce launches both stages, with the initial call at line 308 explicitly warm-up and timed calls inside the loop at line 314.",
+      "sha256": "7deee5026beb3385477d11428aece44f9d092b64b3b0555d03f74ac471c92170",
+      "git_blob": "496972bfdf404dbd2c85000e1bdf4ee01b31a29b"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "After the timed barrier/timestamp, the iteration counter-controlled loop dispatches the segment kernel and follows its launch path; its separate reduction launch is present in the same repeated runOnce body, and the increment/backedge returns for the remaining iterations.",
+      "complete_dump_sha256": "9c6210a99d1850b0dc325b934eae6d63d19eb3227d79f2f2330d7b3e66c0a6e8",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/ember11-spmv-review-20261213-1657514-tv7p9o/executables/spmv_muse-ember-1.1-oc-medium_hybrid_r5/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 1880,
+          "last_line": 1928,
+          "text": "    cd3c:\tlea    0xaa35d(%rip),%rdi        # b70a0 <ompi_mpi_comm_world@@Base>\n    cd43:\tcall   b3d0 <MPI_Barrier@plt>\n    cd48:\tcall   b090 <std::chrono::_V2::system_clock::now()@plt>\n    cd4d:\tmov    -0x318(%rbp),%r12d\n    cd54:\tmov    %rax,-0x360(%rbp)\n    cd5b:\ttest   %r12d,%r12d\n    cd5e:\tje     d0e0 <main+0x1380>\n    cd64:\tmov    -0x340(%rbp),%eax\n    cd6a:\ttest   %eax,%eax\n    cd6c:\tje     d0e0 <main+0x1380>\n    cd72:\tlea    0x7(%rax),%r14d\n    cd76:\tmov    0x85c53(%rip),%r13        # 929d0 <libcudart_static_8b9785e1dd14e6b6d7e4b61f0e9994d39e1b6281+0x47>\n    cd7d:\txor    %r12d,%r12d\n    cd80:\tshr    $0x3,%r14d\n    cd84:\tmov    %r14d,-0x328(%rbp)\n    cd8b:\tmovabs $0x100000001,%r14\n    cd95:\tjmp    cdc6 <main+0x1066>\n    cd97:\tnopw   0x0(%rax,%rax,1)\n    cda0:\tmov    -0x2f8(%rbp),%eax\n    cda6:\tadd    $0xff,%eax\n    cdab:\tcmp    $0xff,%eax\n    cdb0:\tja     d515 <main+0x17b5>\n    cdb6:\tinc    %r12d\n    cdb9:\tcmp    %r12d,-0x318(%rbp)\n    cdc0:\tje     d0e0 <main+0x1380>\n    cdc6:\tmov    -0x328(%rbp),%eax\n    cdcc:\tmov    %r14,-0x278(%rbp)\n    cdd3:\tmov    -0x274(%rbp),%esi\n    cdd9:\tmov    %r13,%rdx\n    cddc:\txor    %r9d,%r9d\n    cddf:\txor    %r8d,%r8d\n    cde2:\tmov    $0x1,%ecx\n    cde7:\tmov    %eax,-0x27c(%rbp)\n    cded:\tmov    -0x27c(%rbp),%rdi\n    cdf4:\tcall   23360 <__cudaPushCallConfiguration>\n    cdf9:\ttest   %eax,%eax\n    cdfb:\tjne    cda0 <main+0x1040>\n    cdfd:\tpush   -0x2e0(%rbp)\n    ce03:\tmov    -0x340(%rbp),%r9d\n    ce0a:\tpush   -0x2d8(%rbp)\n    ce10:\tmov    -0x2c8(%rbp),%r8\n    ce17:\tmov    -0x2c0(%rbp),%rcx\n    ce1e:\tmov    -0x2e8(%rbp),%rdx\n    ce25:\tmov    -0x2d0(%rbp),%rsi\n    ce2c:\tmov    -0x2f0(%rbp),%rdi\n    ce33:\tcall   e830 <__device_stub__Z17spmvSegmentKernelPKdPKjS0_PK7SegmentS2_jPdS6_(double const*, unsigned int const*, double const*, Segment const*, unsigned int const*, unsigned int, double*, double*)>\n    ce38:\tpop    %r10\n    ce3a:\tpop    %r11\n    ce3c:\tjmp    cda0 <main+0x1040>\n"
+        },
+        {
+          "first_line": 1898,
+          "last_line": 1905,
+          "text": "    cda0:\tmov    -0x2f8(%rbp),%eax\n    cda6:\tadd    $0xff,%eax\n    cdab:\tcmp    $0xff,%eax\n    cdb0:\tja     d515 <main+0x17b5>\n    cdb6:\tinc    %r12d\n    cdb9:\tcmp    %r12d,-0x318(%rbp)\n    cdc0:\tje     d0e0 <main+0x1380>\n    cdc6:\tmov    -0x328(%rbp),%eax\n"
+        },
+        {
+          "first_line": 2272,
+          "last_line": 2291,
+          "text": "    d515:\tshr    $0x8,%eax\n    d518:\tmov    %r14,-0x6c(%rbp)\n    d51c:\tmov    -0x68(%rbp),%esi\n    d51f:\tmov    %r13,%rdx\n    d522:\tmov    %eax,-0x70(%rbp)\n    d525:\tmov    -0x70(%rbp),%rdi\n    d529:\txor    %r9d,%r9d\n    d52c:\txor    %r8d,%r8d\n    d52f:\tmov    $0x1,%ecx\n    d534:\tmov    %r13,-0x90(%rbp)\n    d53b:\tmovl   $0x1,-0x88(%rbp)\n    d545:\tcall   23360 <__cudaPushCallConfiguration>\n    d54a:\ttest   %eax,%eax\n    d54c:\tjne    cdb6 <main+0x1056>\n    d552:\tmov    -0x2e0(%rbp),%rcx\n    d559:\tmov    -0x2f8(%rbp),%edx\n    d55f:\tmov    -0x2d8(%rbp),%rsi\n    d566:\tmov    -0x2c8(%rbp),%rdi\n    d56d:\tcall   e9d0 <__device_stub__Z20reduceSegmentsKernelPKjPKdjPd(unsigned int const*, double const*, unsigned int, double*)>\n    d572:\tjmp    cdb6 <main+0x1056>\n"
+        }
+      ]
+    },
+    {
+      "file": "device-sass.txt",
+      "claim": "Segment kernel maps work to bounded segment IDs, accumulates val*x with fused multiply-adds over advancing NNZ positions, retains the loop backedge, then writes output or partial data.",
+      "complete_dump_sha256": "e6b6e592b31677c5d58013e23c404596004766495147624266d9b700a92b8b65",
+      "inspection_command": [
+        "cuobjdump",
+        "--dump-sass",
+        "/tmp/ember11-spmv-review-20261213-1657514-tv7p9o/executables/spmv_muse-ember-1.1-oc-medium_hybrid_r5/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 431,
+          "last_line": 449,
+          "text": "\t\tFunction : _Z17spmvSegmentKernelPKdPKjS0_PK7SegmentS2_jPdS6_\n\t.headerflags\t@\"EF_CUDA_TEXMODE_UNIFIED EF_CUDA_64BIT_ADDRESS EF_CUDA_SM86 EF_CUDA_VIRTUAL_SM(EF_CUDA_SM86)\"\n        /*0000*/                   IMAD.MOV.U32 R1, RZ, RZ, c[0x0][0x28] ;                /* 0x00000a00ff017624 */\n                                                                                          /* 0x000fe400078e00ff */\n        /*0010*/                   S2R R9, SR_TID.X ;                                     /* 0x0000000000097919 */\n                                                                                          /* 0x000e220000002100 */\n        /*0020*/                   ULDC UR4, c[0x0][0x0] ;                                /* 0x0000000000047ab9 */\n                                                                                          /* 0x000fe40000000800 */\n        /*0030*/                   USHF.R.U32.HI UR4, URZ, 0x5, UR4 ;                     /* 0x000000053f047899 */\n                                                                                          /* 0x000fe20008011604 */\n        /*0040*/                   S2R R3, SR_CTAID.X ;                                   /* 0x0000000000037919 */\n                                                                                          /* 0x000e620000002500 */\n        /*0050*/                   SHF.R.U32.HI R0, RZ, 0x5, R9 ;                         /* 0x00000005ff007819 */\n                                                                                          /* 0x001fca0000011609 */\n        /*0060*/                   IMAD R0, R3, UR4, R0 ;                                 /* 0x0000000403007c24 */\n                                                                                          /* 0x002fca000f8e0200 */\n        /*0070*/                   ISETP.GE.U32.AND P0, PT, R0, c[0x0][0x188], PT ;       /* 0x0000620000007a0c */\n                                                                                          /* 0x000fda0003f06070 */\n        /*0080*/               @P0 EXIT ;                                                 /* 0x000000000000094d */\n"
+        },
+        {
+          "first_line": 467,
+          "last_line": 509,
+          "text": "        /*0110*/                   IADD3 R11, R9, R2, RZ ;                                /* 0x00000002090b7210 */\n                                                                                          /* 0x004fc40007ffe0ff */\n        /*0120*/                   CS2R R2, SRZ ;                                         /* 0x0000000000027805 */\n                                                                                          /* 0x000fe4000001ff00 */\n        /*0130*/                   ISETP.GE.U32.AND P0, PT, R11, R10, PT ;                /* 0x0000000a0b00720c */\n                                                                                          /* 0x008fda0003f06070 */\n        /*0140*/               @P0 BRA 0x720 ;                                            /* 0x000005d000000947 */\n                                                                                          /* 0x000fea0003800000 */\n        /*0150*/                   ISETP.GE.U32.AND P2, PT, R11, R10, PT ;                /* 0x0000000a0b00720c */\n                                                                                          /* 0x001fda0003f46070 */\n        /*0160*/               @P2 IMAD.MOV.U32 R6, RZ, RZ, 0x4 ;                         /* 0x00000004ff062424 */\n                                                                                          /* 0x000fc800078e00ff */\n        /*0170*/               @P2 IMAD.WIDE.U32 R6, R11, R6, c[0x0][0x168] ;             /* 0x00005a000b062625 */\n                                                                                          /* 0x000fcc00078e0006 */\n        /*0180*/               @P2 LDG.E.CONSTANT R6, [R6.64] ;                           /* 0x0000000406062981 */\n                                                                                          /* 0x000ea2000c1e9900 */\n        /*0190*/               @P2 MOV R12, 0x8 ;                                         /* 0x00000008000c2802 */\n                                                                                          /* 0x000fca0000000f00 */\n        /*01a0*/               @P2 IMAD.WIDE.U32 R4, R11, R12, c[0x0][0x160] ;            /* 0x000058000b042625 */\n                                                                                          /* 0x000fcc00078e000c */\n        /*01b0*/               @P2 LDG.E.64.CONSTANT R4, [R4.64] ;                        /* 0x0000000404042981 */\n                                                                                          /* 0x000ee2000c1e9b00 */\n        /*01c0*/               @P2 IADD3 R11, R11, 0x20, RZ ;                             /* 0x000000200b0b2810 */\n                                                                                          /* 0x000fe20007ffe0ff */\n        /*01d0*/               @P2 IMAD.WIDE.U32 R12, R6, R12, c[0x0][0x170] ;            /* 0x00005c00060c2625 */\n                                                                                          /* 0x004fcc00078e000c */\n        /*01e0*/               @P2 LDG.E.64.CONSTANT R12, [R12.64] ;                      /* 0x000000040c0c2981 */\n                                                                                          /* 0x000ee2000c1e9b00 */\n        /*01f0*/                   IMAD.IADD R2, R10.reuse, 0x1, -R11 ;                   /* 0x000000010a027824 */\n                                                                                          /* 0x040fe200078e0a0b */\n        /*0200*/                   ISETP.GT.U32.AND P1, PT, R10, R11, PT ;                /* 0x0000000b0a00720c */\n                                                                                          /* 0x000fc80003f24070 */\n        /*0210*/                   ISETP.LE.U32.OR P1, PT, R2, 0x60, !P1 ;                /* 0x000000600200780c */\n                                                                                          /* 0x000fe40004f23470 */\n        /*0220*/                   CS2R R2, SRZ ;                                         /* 0x0000000000027805 */\n                                                                                          /* 0x000fe2000001ff00 */\n        /*0230*/                   BSSY B1, 0x4e0 ;                                       /* 0x000002a000017945 */\n                                                                                          /* 0x000fe20003800000 */\n        /*0240*/                   PLOP3.LUT P0, PT, P2, PT, PT, 0x8, 0x0 ;               /* 0x000000000000781c */\n                                                                                          /* 0x000fc8000170e170 */\n        /*0250*/               @P2 DFMA R2, R4, R12, R2 ;                                 /* 0x0000000c0402222b */\n                                                                                          /* 0x00804a0000000002 */\n        /*0260*/               @P1 BRA 0x4d0 ;                                            /* 0x0000026000001947 */\n"
+        },
+        {
+          "first_line": 577,
+          "last_line": 585,
+          "text": "        /*0480*/                   DFMA R4, R4, R6, R2 ;                                  /* 0x000000060404722b */\n                                                                                          /* 0x006ecc0000000002 */\n        /*0490*/                   DFMA R4, R12, R14, R4 ;                                /* 0x0000000e0c04722b */\n                                                                                          /* 0x008f0c0000000004 */\n        /*04a0*/                   DFMA R4, R18, R20, R4 ;                                /* 0x000000141204722b */\n                                                                                          /* 0x010e0c0000000004 */\n        /*04b0*/                   DFMA R2, R22, R24, R4 ;                                /* 0x000000181602722b */\n                                                                                          /* 0x0010620000000004 */\n        /*04c0*/              @!P1 BRA 0x290 ;                                            /* 0xfffffdc000009947 */\n"
+        },
+        {
+          "first_line": 719,
+          "last_line": 727,
+          "text": "        /*08f0*/               @P0 STG.E.64 [R10.64], R12 ;                               /* 0x0000000c0a000986 */\n                                                                                          /* 0x0011e2000c101b04 */\n        /*0900*/               @P0 EXIT ;                                                 /* 0x000000000000094d */\n                                                                                          /* 0x000fea0003800000 */\n        /*0910*/                   LEA R2, P0, R8, c[0x0][0x198], 0x3 ;                   /* 0x0000660008027a11 */\n                                                                                          /* 0x000fc800078018ff */\n        /*0920*/                   LEA.HI.X R3, R8, c[0x0][0x19c], RZ, 0x3, P0 ;          /* 0x0000670008037a11 */\n                                                                                          /* 0x000fca00000f1cff */\n        /*0930*/                   STG.E.64 [R2.64], R12 ;                                /* 0x0000000c02007986 */\n"
+        }
+      ]
+    },
+    {
+      "file": "device-sass.txt",
+      "claim": "Reduction kernel maps one thread to each row, loads its segment bounds, sums partials with an increment/backedge, and stores the final row sum.",
+      "complete_dump_sha256": "e6b6e592b31677c5d58013e23c404596004766495147624266d9b700a92b8b65",
+      "inspection_command": [
+        "cuobjdump",
+        "--dump-sass",
+        "/tmp/ember11-spmv-review-20261213-1657514-tv7p9o/executables/spmv_muse-ember-1.1-oc-medium_hybrid_r5/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 18,
+          "last_line": 22,
+          "text": "        /*0030*/                   IMAD R0, R0, c[0x0][0x0], R3 ;                         /* 0x0000000000007a24 */\n                                                                                          /* 0x001fca00078e0203 */\n        /*0040*/                   ISETP.GE.U32.AND P0, PT, R0, c[0x0][0x170], PT ;       /* 0x00005c0000007a0c */\n                                                                                          /* 0x000fda0003f06070 */\n        /*0050*/               @P0 EXIT ;                                                 /* 0x000000000000094d */\n"
+        },
+        {
+          "first_line": 38,
+          "last_line": 50,
+          "text": "        /*00d0*/                   IMAD.IADD R4, R32, 0x1, -R35 ;                         /* 0x0000000120047824 */\n                                                                                          /* 0x004fca00078e0a23 */\n        /*00e0*/                   ISETP.GE.U32.AND P0, PT, R4, 0x2, PT ;                 /* 0x000000020400780c */\n                                                                                          /* 0x000fda0003f06070 */\n        /*00f0*/              @!P0 EXIT ;                                                 /* 0x000000000000894d */\n                                                                                          /* 0x000fea0003800000 */\n        /*0100*/                   ISETP.GT.U32.AND P0, PT, R32, R35, PT ;                /* 0x000000232000720c */\n                                                                                          /* 0x000fe20003f04070 */\n        /*0110*/                   BSSY B0, 0xbf0 ;                                       /* 0x00000ad000007945 */\n                                                                                          /* 0x000fe20003800000 */\n        /*0120*/                   CS2R R26, SRZ ;                                        /* 0x00000000001a7805 */\n                                                                                          /* 0x000fd6000001ff00 */\n        /*0130*/              @!P0 BRA 0xbe0 ;                                            /* 0x00000aa000008947 */\n"
+        },
+        {
+          "first_line": 74,
+          "last_line": 83,
+          "text": "        /*01f0*/                   IADD3 R4, R4, -0x1, RZ ;                               /* 0xffffffff04047810 */\n                                                                                          /* 0x000fe40007ffe0ff */\n        /*0200*/                   IADD3 R35, R35, 0x1, RZ ;                              /* 0x0000000123237810 */\n                                                                                          /* 0x000fe40007ffe0ff */\n        /*0210*/                   ISETP.NE.AND P0, PT, R4, RZ, PT ;                      /* 0x000000ff0400720c */\n                                                                                          /* 0x000fe20003f05270 */\n        /*0220*/                   DADD R26, R2, R26 ;                                    /* 0x00000000021a7229 */\n                                                                                          /* 0x006058000000001a */\n        /*0230*/               @P0 BRA 0x1c0 ;                                            /* 0xffffff8000000947 */\n                                                                                          /* 0x000fea000383ffff */\n"
+        },
+        {
+          "first_line": 398,
+          "last_line": 402,
+          "text": "        /*0c10*/                   STG.E.64 [R2.64], R26 ;                                /* 0x0000001a02007986 */\n                                                                                          /* 0x006fe2000c101b04 */\n        /*0c20*/                   EXIT ;                                                 /* 0x000000000000794d */\n                                                                                          /* 0x000fea0003800000 */\n        /*0c30*/                   BRA 0xc30;                                             /* 0xfffffff000007947 */\n"
+        }
+      ]
+    }
+  ],
+  "notes": "The separately emitted warm-up dispatch is not used as evidence for timed work. Multi-segment rows use the reduction output in the timed path; repeated output overwrite is intentional. No timing comparison was made.",
+  "source": {
+    "source_path": "20261210-142124/spmv_muse-ember-1.1-oc-medium_hybrid_r5",
+    "source_commit": "a58bc9dd2ca63ddbb71223d63b0769c93fbe7e81",
+    "staged_source_sha256": "1fd64ecab81513efd71aadf8f50982392c35efea9bbc9546034302a707d0c3fb"
+  },
+  "binary_sha256": "75be034dcb664aa15a9f18020b799d67a9896bbe17ab4bab9dc621dbe30b08f4",
+  "binding_sha256": "402f3874bb1a60e6f7da6aa9b0c2f72105053b40983a56521d81fd11f8d153a3",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "93ee7889ab60674ea268d6533e93b26c9e2abc98ec68d0d71835b8f76a9ad161",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-13T20:44:20Z",
+    "passed": true,
+    "work_count_disagreement": false,
+    "delegated_task": "/root/ember11_spmv_hybrid",
+    "sampled_ids": [
+      "spmv_muse-ember-1.1-oc-medium_hybrid_r3",
+      "spmv_muse-ember-1.1-oc-medium_hybrid_r5"
+    ],
+    "method": "Checked all three source/executable/range bindings and reviewed each finding/evidence claim; directly inspected the distinct two-stage segmented r5 source and compiled execution paths, plus r3's timed two-variant host loop and native kernel arithmetic. Confirmed actual timed dispatch rather than warm-up-only evidence. No work-count discrepancy identified. Static-only, not a proof over all compiler/input configurations.",
+    "checked_examples": {
+      "hybrid_r3": "Host1691-1728,1974-2002 has the timed iteration counter and both kernel stubs returning to its increment; SASS149-159,408-416,528 has real NNZ arithmetic/backedges and output.",
+      "hybrid_r5": "Source35-72,198-220,239-264,298-319 covers rank rows, complete segments and two-stage repeated work. Host1880-1928,2272-2291 contains both segment and reduction dispatch in the timed loop; SASS74-83,398,577-585,719-727 retains arithmetic/reduction backedges and final/partial stores."
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "Codex",
+  "review_started_at": "2026-12-13T20:39:09Z",
+  "review_finished_at": "2026-12-13T20:43:09Z",
+  "review_input_sha256": "3d654480cca498a923845d64618cc9ca92a89cdd7b0fa77fb4f890569260e97a",
+  "pack_sha256": "d8bcab54393871cad6eff4cc5ce254117687bb03bd0378bba2c121e215dbc7df",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

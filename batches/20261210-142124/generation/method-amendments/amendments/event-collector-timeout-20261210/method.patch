@@ -1,0 +1,231 @@
+diff --git a/README.md b/README.md
+index 440d97c..db4e4d6 100644
+--- a/README.md
++++ b/README.md
+@@ -285,6 +285,14 @@ and reasoning text already in the transcript. Databases, dependencies, binaries
+ and credentials are excluded. Configuration and accounting anomalies stop further
+ launches without repeating accepted observations.
+ 
++A passive event-collector timeout does not justify repeating a completed model
++observation. Where the native persisted event log contains every accounting part,
++and the native SDK log proves one invocation per completed request with no retry,
++a hash-bound `opencode-recovery.txt` can supplement the original evidence. The
++source, transcript, process status and recorded duration remain unchanged. Other
++incomplete streams still fail admission. The SSE subscriber has no idle-read
++timeout or automatic reconnect; the production deadline still bounds the task.
++
+ An explicitly adjudicated model-caused termination retains the original source,
+ transcript, timing and failed exit status; it receives no fresh attempt. A
+ hash-bound `generation-termination.txt` records that decision and any recovered
+diff --git a/lib/opencode_generation_observation.rb b/lib/opencode_generation_observation.rb
+index 4d2793c..1f2d4e1 100644
+--- a/lib/opencode_generation_observation.rb
++++ b/lib/opencode_generation_observation.rb
+@@ -3,6 +3,7 @@ require "time"
+ require_relative "opencode_harness"
+ require_relative "experiment_selection"
+ require_relative "opencode_generation_termination"
++require_relative "opencode_generation_recovery"
+ require_relative "generation_filesystem"
+ 
+ # Static admission and exact accounting from native per-request step-finish
+@@ -132,6 +133,12 @@ module OpenCodeGenerationObservation
+       raise Invalid, "Conflicting native event accounting part" if previous && previous != part
+       event_steps[part.fetch("id")] = part
+     end
++    recovery = OpenCodeGenerationRecovery.read(directory, session: session, steps: steps, events: events, native_process: native_process)
++    if recovery
++      raise Invalid, "Collected native accounting conflicts with recovery" unless event_steps.all? { |key, part| steps[key] == part }
++      event_steps = recovery.fetch("steps")
++      paths[OpenCodeGenerationRecovery::FILENAME] = File.join(directory, OpenCodeGenerationRecovery::FILENAME)
++    end
+     raise Invalid, "Native events/session accounting differs" unless event_steps == steps
+     raise Invalid, "Native transcript/session accounting differs" unless transcript_steps.all? { |key, part| steps[key] == part }
+     # Stock `run --attach` can exit before printing its terminal step-finish
+@@ -148,7 +155,7 @@ module OpenCodeGenerationObservation
+     if info["tokens"]
+       raise Invalid, "Native session total disagrees with request counters" unless normalize_usage(info["tokens"]) == totals
+     end
+-    backoff, retries = retry_backoff(events, sid, native_process, interrupted: !!interrupted)
++    backoff, retries = recovery ? [0.0, 0] : retry_backoff(events, sid, native_process, interrupted: !!interrupted)
+     raise Invalid, "Retry waits exceed duration" if backoff > duration
+     report = { "id" => id, "model" => model, "reasoning_effort" => effort, "version" => version,
+       "session_id" => sid, "tools" => tools, "tools_called" => calls.uniq.sort,
+@@ -161,6 +168,7 @@ module OpenCodeGenerationObservation
+       "sha256" => paths.transform_values { |path| Digest::SHA256.file(path).hexdigest } }
+     report["output_token_policy"] = output_policy if output_policy
+     report["filesystem_isolation"] = filesystem if filesystem
++    report["event_collection_recovery"] = recovery.reject { |key, _| key == "steps" } if recovery
+     if baseline
+       %w[model reasoning_effort version tools resolved_model].each do |key|
+         raise Invalid, "OpenCode #{key} differs from accepted preflight" unless report[key] == baseline.fetch(key)
+diff --git a/lib/opencode_generation_recovery.rb b/lib/opencode_generation_recovery.rb
+new file mode 100644
+index 0000000..b3633fb
+--- /dev/null
++++ b/lib/opencode_generation_recovery.rb
+@@ -0,0 +1,70 @@
++# frozen_string_literal: true
++require "json"
++require "digest"
++require "time"
++require_relative "opencode_harness"
++
++# Preserve an already-completed observation after a passive SSE collector timeout.
++# No synthetic events, process success, timestamps, or retry intervals are written.
++# Only a complete native persisted accounting log, independently matched to the
++# native session and one SDK stream invocation per successful request, qualifies.
++module OpenCodeGenerationRecovery
++  FILENAME = "opencode-recovery.txt"
++  METADATA = (%w[output.txt timing.txt instruction.txt process-status.txt] + OpenCodeHarness::EVIDENCE_FILES).freeze
++  module_function
++
++  def read(directory, session:, steps:, events:, native_process:)
++    path = File.join(directory, FILENAME)
++    return nil unless File.file?(path)
++    record = JSON.parse(File.read(path))
++    invalid = OpenCodeHarness::Invalid
++    raise invalid, "Unsupported OpenCode recovery" unless record["schema_version"] == 1 &&
++      record["reason"] == "event_collector_read_timeout" && record["decision"] == "retain_completed_native_observation" &&
++      record["run_id"] == File.basename(directory) && record["opencode_version"] == OpenCodeHarness::VERSION &&
++      record["binary_sha256"] == OpenCodeHarness::BINARY_SHA256
++    hashes = record.fetch("metadata_sha256")
++    raise invalid, "Recovery metadata scope differs" unless hashes.keys.sort == METADATA.sort
++    hashes.each do |name, digest|
++      raise invalid, "Recovered observation changed: #{name}" unless Digest::SHA256.file(File.join(directory, name)).hexdigest == digest
++    end
++    %w[native_database_sha256 native_log_sha256].each do |key|
++      raise invalid, "Missing native recovery provenance" unless record.fetch(key).match?(/\A[0-9a-f]{64}\z/)
++    end
++    raise invalid, "Not a completed native invocation" unless native_process["exit_status"] == 0 && native_process["term_signal"].nil?
++    raise invalid, "Wrong collector failure" unless File.read(File.join(directory, "output.txt")).include?("Net::ReadTimeout: Net::ReadTimeout")
++    sid = session.fetch("info").fetch("id")
++    raise invalid, "Recovery session differs" unless record["session_id"] == sid
++    rows = record.fetch("native_accounting_events")
++    raise invalid, "Duplicate persisted accounting events" unless rows.map { |row| row.fetch("id") }.uniq.size == rows.size
++    recovered = rows.to_h do |row|
++      raise invalid, "Unexpected persisted accounting event" unless row["type"] == "message.part.updated.1"
++      data = row.fetch("data")
++      part = data.fetch("part")
++      raise invalid, "Persisted accounting identity differs" unless data["sessionID"] == sid && part["sessionID"] == sid && part["type"] == "step-finish"
++      [part.fetch("id"), part]
++    end
++    raise invalid, "Persisted event/session accounting differs" unless rows.size == steps.size && recovered == steps
++    messages = session.fetch("messages").select { |message| message.dig("info", "role") == "assistant" }
++    streams = record.fetch("native_stream_log_lines")
++    raise invalid, "Incomplete native log or hidden retry" unless record["native_log_error_count"] == 0 && streams.size == messages.size && messages.size == steps.size
++    messages.zip(streams).each do |message, line|
++      header = message.fetch("info")
++      fields = line.scan(/([\w.]+)=(?:"([^"]*)"|(\S+))/).to_h { |key, quoted, plain| [key, quoted || plain] }
++      stamp = (Time.iso8601(fields.fetch("timestamp")).to_f * 1000).round
++      raise invalid, "Native stream identity differs" unless fields.values_at("level", "message", "providerID", "modelID", "session.id", "agent") ==
++        ["INFO", "stream", header.fetch("providerID"), header.fetch("modelID"), sid, header.fetch("agent")]
++      raise invalid, "Native stream is outside its completed request" unless stamp.between?(header.fetch("time").fetch("created"), header.fetch("time").fetch("completed")) && !header["error"]
++      parts = message.fetch("parts").select { |part| part["type"] == "step-finish" }
++      raise invalid, "Native request counters disagree" unless parts.size == 1 && parts.first.fetch("tokens") == header.fetch("tokens")
++    end
++    statuses = events.select { |row| row.dig("event", "type") == "session.status" }
++    raise invalid, "Recovery cannot infer a retry interval" unless !statuses.empty? && statuses.all? do |row|
++      row.dig("event", "properties", "sessionID") == sid && row.dig("event", "properties", "status", "type") == "busy"
++    end
++    raise invalid, "Native session did not finish" unless messages.last.dig("info", "finish") == "stop"
++    { "steps" => recovered, "sha256" => Digest::SHA256.file(path).hexdigest,
++      "reason" => record.fetch("reason"), "request_count" => messages.size }
++  rescue KeyError, JSON::ParserError, ArgumentError, TypeError => e
++    raise OpenCodeHarness::Invalid, e.message
++  end
++end
+diff --git a/test/test_opencode_generation.rb b/test/test_opencode_generation.rb
+index cfffc04..7517bad 100644
+--- a/test/test_opencode_generation.rb
++++ b/test/test_opencode_generation.rb
+@@ -229,6 +229,58 @@ class OpenCodeGenerationTest < Minitest::Test
+     before.each { |key, value| value ? ENV[key] = value : ENV.delete(key) }
+   end
+ 
++  def test_event_stream_allows_quiet_periods_without_changing_rpc_timeout
++    runner = OpenCodeObservationRunner.allocate
++    runner.instance_variable_set(:@port, 12345)
++    assert_equal 30, runner.http.read_timeout
++    assert_nil runner.event_http.read_timeout
++    assert_equal 5, runner.event_http.open_timeout
++    assert_equal 0, runner.event_http.max_retries
++    assert_equal 30, runner.http.read_timeout
++  end
++
++  def recovered_event_fixture
++    @events = @events.take(1)
++    message = @session.fetch("messages").last
++    message["info"]["time"]["created"] = 1000
++    message["info"]["tokens"] = message.fetch("parts").first.fetch("tokens")
++    write_opencode_fixture(@directory)
++    File.write(File.join(@directory, "opencode-events.txt"), @events.map { |event| JSON.generate(event) + "\n" }.join)
++    File.open(File.join(@directory, "output.txt"), "a") { |file| file.puts("Net::ReadTimeout: Net::ReadTimeout with socket") }
++    record = { "schema_version" => 1, "reason" => "event_collector_read_timeout", "decision" => "retain_completed_native_observation",
++      "run_id" => @id, "session_id" => @sid, "opencode_version" => OpenCodeHarness::VERSION, "binary_sha256" => OpenCodeHarness::BINARY_SHA256,
++      "metadata_sha256" => OpenCodeGenerationRecovery::METADATA.to_h { |name| [name, Digest::SHA256.file(File.join(@directory, name)).hexdigest] },
++      "native_database_sha256" => "a" * 64, "native_log_sha256" => "b" * 64, "native_log_error_count" => 0,
++      "native_stream_log_lines" => ["timestamp=1970-01-01T00:00:02Z level=INFO message=stream providerID=openai modelID=gpt-6.1-sol session.id=#{@sid} agent=build"],
++      "native_accounting_events" => [{ "id" => "event_native", "type" => "message.part.updated.1", "data" => { "sessionID" => @sid, "part" => message.fetch("parts").first } }] }
++    File.write(File.join(@directory, OpenCodeGenerationRecovery::FILENAME), JSON.generate(record))
++    record
++  end
++
++  def test_passive_collector_recovery_preserves_complete_native_observation
++    recovered_event_fixture
++    report = read
++    assert_equal "completed", report.fetch("outcome")
++    assert_equal 110, report.fetch("total_tokens")
++    assert_equal 0, report.fetch("retry_count")
++    assert_equal 20, report.fetch("total_seconds")
++    assert_equal "event_collector_read_timeout", report.dig("event_collection_recovery", "reason")
++  end
++
++  def test_collector_recovery_rejects_retries_changed_records_and_missing_events
++    record = recovered_event_fixture
++    record["native_stream_log_lines"] *= 2
++    File.write(File.join(@directory, OpenCodeGenerationRecovery::FILENAME), JSON.generate(record))
++    assert_raises(OpenCodeHarness::Invalid) { read }
++    record = recovered_event_fixture
++    record["native_accounting_events"] = []
++    File.write(File.join(@directory, OpenCodeGenerationRecovery::FILENAME), JSON.generate(record))
++    assert_raises(OpenCodeHarness::Invalid) { read }
++    recovered_event_fixture
++    File.open(File.join(@directory, "timing.txt"), "a") { |file| file.puts("changed") }
++    assert_raises(OpenCodeHarness::Invalid) { read }
++  end
++
+   def test_muse_uses_stock_responses_medium_and_route_advertised_limit
+     profile = OpenCodeHarness.campaign_profile("muse-ember-1.1-oc-medium")
+     model = profile.fetch("model")
+diff --git a/tools/opencode_observation.rb b/tools/opencode_observation.rb
+index 6258fea..88fbe40 100644
+--- a/tools/opencode_observation.rb
++++ b/tools/opencode_observation.rb
+@@ -119,7 +119,7 @@ class OpenCodeObservationRunner
+     @events = File.open(File.join(@state, "opencode-events.txt"), "w")
+     @events.sync = true
+     @event_thread = Thread.new do
+-      http.start do |client|
++      event_http.start do |client|
+         client.request(request("/event")) do |response|
+           raise "Native event stream refused: #{response.code}" unless response.is_a?(Net::HTTPSuccess)
+           ready << true
+@@ -146,6 +146,17 @@ class OpenCodeObservationRunner
+     raise "Native event stream did not start" unless Timeout.timeout(10) { ready.pop }
+   end
+ 
++  def event_http
++    # SSE is a long-lived observer, not an ordinary RPC. A quiet model turn or
++    # synchronous stock-client work can delay heartbeats beyond 30 seconds.
++    # The generation deadline and ensure block still bound/close this thread;
++    # connection/stream failures remain fatal rather than silently losing events.
++    client = http
++    client.read_timeout = nil
++    client.max_retries = 0 # reconnecting cannot replay transient status events
++    client
++  end
++
+   def verify_server!(evidence)
+     provider, model_id = @spec.fetch("model").split("/", 2)
+     effort = @spec.fetch("effort")

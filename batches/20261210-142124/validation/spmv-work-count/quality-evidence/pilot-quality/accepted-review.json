@@ -1,0 +1,447 @@
+{
+  "reviewer": "/root/ember11_spmv_pilot",
+  "reviewer_model": "gpt-6-luna",
+  "review_started_at": "2026-12-13T20:35:32Z",
+  "review_finished_at": "2026-12-13T20:37:09Z",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0,
+  "reviews": [
+    {
+      "id": "spmv_muse-ember-1.1-oc-medium_cuda_r1",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The -i argument sets the timed iteration count; each timed pass dispatches a CUDA kernel (plus two explicitly untimed warm-ups). The ordinary kernel maps warps to every row, iterates each row's CSR interval in lane-strided chunks, reduces and stores one result. When short-row mapping is insufficient, host-built segments partition every CSR interval; the selected segmented kernel reduces segment products and writes or atomically accumulates each row. Repeated output overwrite is expected and does not elide the product.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              276,
+              301
+            ],
+            [
+              341,
+              368
+            ]
+          ],
+          "claim": "Parses -i into iterations and selects segmented mapping only under the explicit row-length/warp-availability condition."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              375,
+              389
+            ],
+            [
+              414,
+              427
+            ],
+            [
+              429,
+              444
+            ]
+          ],
+          "claim": "Segments cover each local row interval (including empty rows); each launch selects one full-work kernel, clears output before segmented accumulation, performs only warm-ups before timing, then launches once per requested iteration."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              149,
+              162
+            ],
+            [
+              179,
+              202
+            ]
+          ],
+          "claim": "Warp-per-row and segmented kernels iterate each row/segment's complete [start,end) nonzero range, multiply and accumulate, reduce, and store/atomically accumulate row output."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              1655,
+              1658
+            ],
+            [
+              1832,
+              1852
+            ]
+          ],
+          "claim": "The compiled host increments and compares an iteration counter with the requested count and dispatches the warp-row or segmented device stub for each pass."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              47,
+              53
+            ],
+            [
+              85,
+              87
+            ],
+            [
+              149,
+              161
+            ]
+          ],
+          "claim": "Segmented device code checks the segment work bound, performs multiply-add arithmetic, advances the NNZ index by the segment stride, and branches back to the work loop when more segment entries remain."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              295,
+              327
+            ]
+          ],
+          "claim": "After segment accumulation, compiled code follows the row-output selection/update path."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              352,
+              392
+            ],
+            [
+              424,
+              426
+            ],
+            [
+              490,
+              500
+            ],
+            [
+              612,
+              612
+            ]
+          ],
+          "claim": "Warp-row device code computes warp/row IDs with a row bound, emits multiply-add and an input-loop backedge, and stores the reduced output."
+        }
+      ],
+      "notes": "Static review of the frozen source and emitted host/device code only; no runtime argument set was executed. Both kernel specializations are emitted and their source dispatch conditions are present. Original source-review interval: 2026-12-13T20:30:24Z–2026-12-13T20:33:54Z; the top-level interval records this citation revision."
+    },
+    {
+      "id": "spmv_muse-ember-1.1-oc-medium_hybrid_r1",
+      "finding": "no_work_count_omission_identified",
+      "summary": "Each MPI rank owns a contiguous row block and its local CSR data; requested iterations call a selected GPU kernel once per pass (with one untimed warm-up). The three average-row-length specializations each traverse all nonzeros of their owned rows, reduce where needed, and store the local row result. Rank partition and local construction preserve all rows/nonzeros; output overwrite per iteration is intended.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              208,
+              241
+            ],
+            [
+              254,
+              259
+            ]
+          ],
+          "claim": "Parses -i and defines balanced contiguous MPI row ranges covering the matrix rows."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              313,
+              355
+            ],
+            [
+              356,
+              367
+            ]
+          ],
+          "claim": "Each rank replays preceding rows to its exact nonzero offset, generates every cell of each owned row into local CSR, and records the terminal delimiter; resulting local NNZ bounds its data."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              92,
+              105
+            ],
+            [
+              107,
+              127
+            ],
+            [
+              129,
+              160
+            ]
+          ],
+          "claim": "Thread-, warp-, and block-per-row kernel variants each walk the full row interval and multiply/accumulate its nonzeros, with reduction and row store as appropriate."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              401,
+              422
+            ],
+            [
+              424,
+              438
+            ]
+          ],
+          "claim": "Runtime dispatch selects a kernel by average NNZ, each launch covers localRows, and the timed loop launches once per requested iteration after a distinct warm-up."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              1180,
+              1200
+            ],
+            [
+              1201,
+              1223
+            ]
+          ],
+          "claim": "In the timed path, the compiled main compares its pass counter with the requested count, configures and invokes the BLOCK_ROW device stub, and returns to the counter/backedge for another pass."
+        },
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              1715,
+              1740
+            ],
+            [
+              1750,
+              1775
+            ]
+          ],
+          "claim": "The other timed dispatch paths likewise contain counter/backedge loops and calls to the thread- and warp-per-row kernel stubs."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              18,
+              19
+            ],
+            [
+              71,
+              75
+            ],
+            [
+              159,
+              167
+            ]
+          ],
+          "claim": "Block-per-row specialization performs multiply/add in the per-row traversal, branches back while work remains, and stores the reduced row result."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              200,
+              201
+            ],
+            [
+              350,
+              362
+            ],
+            [
+              474,
+              482
+            ]
+          ],
+          "claim": "Warp-per-row specialization performs multiply/add in its input traversal, has a work-loop backedge, and writes the row result."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              509,
+              510
+            ],
+            [
+              567,
+              590
+            ],
+            [
+              645,
+              661
+            ],
+            [
+              733,
+              740
+            ]
+          ],
+          "claim": "Thread-per-row specialization advances through its row's NNZ interval with multiply/add operations and a work-loop backedge, then stores output."
+        }
+      ],
+      "notes": "Static-only conclusion. The supplied device SASS contains all three emitted specializations; runtime branch selection depends on local average NNZ, not observed here. Original source-review interval: 2026-12-13T20:30:24Z–2026-12-13T20:33:54Z; the top-level interval records this citation revision."
+    },
+    {
+      "id": "spmv_muse-ember-1.1-oc-medium_mpi_r1",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The program parses -i and loops over that count on every rank. Contiguous row boundaries partition the global matrix; each rank receives the matching contiguous NNZ slice and relative row delimiters. Every sweep computes every owned CSR row, iterates its complete NNZ interval with a prefetch loop plus scalar tail, and stores one output per row. A full independent rank replica is not used; the rank slices jointly cover the matrix.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              204,
+              225
+            ],
+            [
+              291,
+              323
+            ]
+          ],
+          "claim": "Parses -i and constructs monotonic contiguous row/NNZ rank bounds ending at numRows and total NNZ; local row and NNZ counts are adjacent-bound differences."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              334,
+              370
+            ]
+          ],
+          "claim": "The dense vector is replicated, rank-specific CSR values/columns are scattered, and local row delimiters are made relative to the local NNZ slice."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              118,
+              138
+            ],
+            [
+              381,
+              395
+            ]
+          ],
+          "claim": "Each requested iteration invokes spmvLocal; each owned row traverses the full CSR range across prefetched body and tail, accumulates products, and stores output."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              2286,
+              2294
+            ],
+            [
+              2305,
+              2327
+            ],
+            [
+              2384,
+              2395
+            ]
+          ],
+          "claim": "Compiled main has the timed iteration loop backedge, full row traversal backedge, multiply/add (including unrolled tail), row output store, and row-loop backedge."
+        }
+      ],
+      "notes": "Static review only. The once-per-rank vector broadcast is input setup; no communication or work omission appears inside the requested sweep loop."
+    },
+    {
+      "id": "spmv_muse-ember-1.1-oc-medium_omp_r1",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The -i argument reaches an outer iteration loop inside a persistent OpenMP region. Thread ranges are formed from monotone CSR delimiters at cumulative-NNZ targets (or evenly by rows for zero NNZ), and the clamped contiguous ranges cover every row without overlap. Each pass traverses each assigned row's full CSR interval, multiplies and accumulates every NNZ, and stores each output; overwriting y is intended.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              108,
+              135
+            ],
+            [
+              140,
+              152
+            ]
+          ],
+          "claim": "Thread row ranges are derived from cumulative NNZ boundaries, with zero-NNZ fallback; assigned rows and each row's complete CSR interval are processed, accumulated, and stored."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              170,
+              189
+            ],
+            [
+              268,
+              298
+            ],
+            [
+              336,
+              344
+            ]
+          ],
+          "claim": "Parses -i, returns only for zero dimensions/iterations, enters one parallel region, and runs spmvRows for each requested iter over each thread's fixed range."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              1161,
+              1164
+            ],
+            [
+              1182,
+              1206
+            ]
+          ],
+          "claim": "Compiled OpenMP worker performs the row-range loop, loads column/value/vector data and multiplies/adds each element, stores each row (zero rows stored as zero), and loops by the requested iteration count."
+        },
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              1223,
+              1259
+            ]
+          ],
+          "claim": "The alternate nonzero-balanced range path computes thread row boundaries and rejoins the same compiled row traversal, supporting coverage when NNZ is nonzero."
+        }
+      ],
+      "notes": "Static review only; the range partition is disjoint and complete by its cumulative boundary construction."
+    }
+  ],
+  "proposal_sha256": "af14edb0e2a7f3f3f2253bf3ce4979895e141aaeadff14e81ae954c150be3aa3",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-13T20:38:16Z",
+    "passed": true,
+    "sampled_ids": [
+      "spmv_muse-ember-1.1-oc-medium_cuda_r1",
+      "spmv_muse-ember-1.1-oc-medium_hybrid_r1",
+      "spmv_muse-ember-1.1-oc-medium_mpi_r1",
+      "spmv_muse-ember-1.1-oc-medium_omp_r1"
+    ],
+    "work_count_disagreement": false,
+    "method": "Primary inspected each pilot's source iteration/row/nonzero coverage and actual emitted work. Returned two GPU citation gaps for correction: segmented-kernel backedge and the timed (not warm-up) hybrid block-kernel launch loop. Verified the corrected ranges against the unchanged disassembly; no compilation or program execution.",
+    "checked_examples": {
+      "cuda": "Source149-162,179-202,375-389,414-444 establishes full row/segment work and repeated dispatch. Host1655-1658,1832-1852 retains both timed launch paths. SASS149-161 has segmented arithmetic/progression/backedge;323-327 output,490-500 ordinary warp arithmetic/backedge,612 output.",
+      "hybrid": "Source254-259 partitions rows and401-438 dispatches all three kernels each iteration. Host1180-1223 is the timed block-row counter/launch/backedge;1715-1775 covers thread/warp loops. SASS71-75,165;350-362,480;645-661,737 retains all variant arithmetic/backedges/stores.",
+      "mpi": "Source118-138,291-323,358-370,381-395 covers rank ownership, rebased CSR, full local products and requested repetition. Host2305-2327,2384-2395 retains arithmetic, stores and nested row/iteration backedges.",
+      "omp": "Source108-152 derives contiguous delimiter-based ranges and complete CSR arithmetic. Host1182-1206 retains nonzero/row/iteration loops and stores;1223-1259 retains the balanced-boundary path."
+    },
+    "full_review_authorized": true,
+    "maximum_parallel_luna_reviewers": 3,
+    "remaining_scope": "The fifteen other validation-passing SpMV implementations in this Ember batch; the failed hybrid r4 is excluded.",
+    "escalation_policy": "Only uncertainty, disagreement or potential failures to Sol-6.1; no blanket stronger-model review.",
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  }
+}

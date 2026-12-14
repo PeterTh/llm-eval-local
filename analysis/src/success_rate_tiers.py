@@ -23,6 +23,7 @@ DEFAULT_FIGURE = REPOSITORY_ROOT / "analysis" / "figures" / "8_success_rate_tier
 DEFAULT_TABLE = REPOSITORY_ROOT / "analysis" / "tables" / "8_success_rate_tiers.csv"
 
 MODEL_LABELS = {
+    "muse-ember-1.1-oc-medium": "Muse Ember 1.1 Medium (OpenCode)",
     "claude-fable-5.1-cc-medium": "Fable 5.1 Medium",
     "beam-1.0-oc-medium": "Beam 1.0 Medium (OpenCode)",
     "gpt-6.2-astra-medium": "GPT-6.2 Astra Medium",

@@ -1,0 +1,172 @@
+{
+  "reviewer": "Luna",
+  "reviewer_model": "gpt-6-luna",
+  "review_started_at": "2026-12-13T20:39:58Z",
+  "review_finished_at": "2026-12-13T20:41:51Z",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0,
+  "reviews": [
+    {
+      "id": "spmv_muse-ember-1.1-oc-medium_cuda_r2",
+      "finding": "no_work_count_omission_identified",
+      "summary": "For positive rows, NNZ count, and iterations, row delimiters terminate at the generated NNZ count. The non-segmented specialization assigns each row to a warp and lane-strides by 32 through its complete CSR interval. The segmented path partitions every nonempty row interval into adjacent bounded segments; its first kernel consumes each segment's NNZs and its second sums that row's segment partials. The timed region either launches a graph captured with exactly `iterations` calls to the selected full SpMV dispatch or directly repeats that dispatch `iterations` times. The earlier warm-up is outside timing and is not the basis for this finding.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[41, 61]],
+          "claim": "CSR delimiters are cumulative and the final delimiter equals n, defining all generated nonzeros across rows."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[120, 128], [132, 158], [161, 174]],
+          "claim": "Warp-per-row consumes the row interval in lane-strides of 32; the segmented variant consumes each segment's NNZs and writes one partial; the row kernel sums all partials assigned to each row and stores its output."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[291, 318], [306, 318], [373, 384], [386, 388], [397, 406], [416, 425]],
+          "claim": "The branch threshold selects between full-row and segmented mappings; setup segments every row interval. The warm-up is before timing. Timed dispatch is the exact-iteration graph launch, or the exact-iteration fallback loop, bracketed by events."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "device-ptx.txt",
+          "ranges": [[76, 96], [145, 155]],
+          "claim": "The emitted warp-per-row kernel performs value/column/vector loads and multiply-accumulates in a 32-index progression with a conditional backedge, then writes the reduced row result."
+        },
+        {
+          "file": "device-ptx.txt",
+          "ranges": [[225, 240], [292, 301], [359, 409]],
+          "claim": "The emitted segmented kernel multiply-accumulates through a segment with a loop backedge and writes its partial; the second kernel sums row partials with a backedge and stores one result per row."
+        }
+      ],
+      "notes": "Repeated output overwrite is expected; every dispatch recomputes y from the unchanged resident CSR matrix and vector."
+    },
+    {
+      "id": "spmv_muse-ember-1.1-oc-medium_cuda_r3",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The source constructs cumulative CSR delimiters ending at the requested NNZ count, and its three selected mappings cover each row interval: scalar thread-per-row, warp-per-row with vectorized chunks plus scalar tail, and block-per-row with vectorized chunks plus strided tail and reduction. The timed loop repeats the selected kernel dispatch exactly `iterations` times after a separate untimed warm-up. Existing PTX retains arithmetic/backedges and final row stores for all three compiled mappings.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[51, 79]],
+          "claim": "Generated row delimiters partition the CSR entries and end at n, so the complete NNZ range is represented."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[175, 187], [194, 230], [234, 277]],
+          "claim": "Thread-per-row traverses rowDelimiters[row..row+1]; warp-per-row's 64-NNZ vector loop and 32-stride tail cover the same interval before reduction/store; block-per-row covers it with 512-NNZ chunks and a 256-stride tail before cross-warp reduction/store."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[281, 312], [426, 442]],
+          "claim": "All three specializations are reachable from average row length; the timed loop calls the selected dispatch for each requested iteration. The distinct warm-up occurs before the timer."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "device-ptx.txt",
+          "ranges": [[75, 99]],
+          "claim": "The emitted thread-per-row specialization loads and multiply-accumulates across the row interval with a loop backedge and stores its row result."
+        },
+        {
+          "file": "device-ptx.txt",
+          "ranges": [[189, 215], [222, 246], [256, 311]],
+          "claim": "The emitted warp specialization retains the vectorized NNZ path, strided tail backedge, warp reduction, and output store."
+        },
+        {
+          "file": "device-ptx.txt",
+          "ranges": [[394, 417], [423, 501], [510, 513], [533, 583]],
+          "claim": "The emitted block specialization retains vectorized and tail row traversal, reduction synchronization, final reduction, and row store."
+        }
+      ],
+      "notes": "The warm-up launch is not used as evidence for timed work. Output replacement across iterations is intended."
+    },
+    {
+      "id": "spmv_muse-ember-1.1-oc-medium_cuda_r4",
+      "finding": "no_work_count_omission_identified",
+      "summary": "Cumulative CSR delimiters end at the generated NNZ count. The selected thread-, warp-, or block-per-row specialization traverses the full row interval and writes each row result, using a scalar loop, lane stride of 32, or block-thread stride, respectively. Three warm-up launches precede event timing; the timed loop separately dispatches the selected SpMV kernel exactly `iterations` times.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[61, 89]],
+          "claim": "CSR row starts are cumulative and the final row delimiter equals n, covering all generated nonzeros."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[151, 163], [168, 185], [189, 213]],
+          "claim": "The three kernels cover each assigned row interval with per-thread, lane-strided, or block-strided NNZ traversal, followed by reduction as needed and a row output store."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[218, 245], [392, 399], [401, 414]],
+          "claim": "Average row length selects the specialization; the three warm-ups finish and synchronize before event timing, while the timed loop calls launchSpmv once per requested iteration."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "device-ptx.txt",
+          "ranges": [[82, 118]],
+          "claim": "The emitted thread-per-row kernel multiply-accumulates with a conditional row-interval backedge and stores the row result."
+        },
+        {
+          "file": "device-ptx.txt",
+          "ranges": [[182, 206], [222, 305]],
+          "claim": "The emitted warp-per-row kernel has the NNZ loop/backedge, warp reduction, and row output store."
+        },
+        {
+          "file": "device-ptx.txt",
+          "ranges": [[371, 395], [483, 500], [521, 599]],
+          "claim": "The emitted block-per-row kernel traverses NNZs with a backedge, synchronizes/reduces cooperating warps, and stores the row result."
+        }
+      ],
+      "notes": "The timed-dispatch evidence is the post-warm-up event-bracketed loop, not the warm-up calls. Repeated output overwrite is intended."
+    },
+    {
+      "id": "spmv_muse-ember-1.1-oc-medium_cuda_r5",
+      "finding": "no_work_count_omission_identified",
+      "summary": "CSR delimiters cover exactly the generated NNZ count. The short-row kernel traverses each scalar row interval; for longer rows the adaptive dispatch selects one of the emitted 32/64/128/256-thread-per-row specializations. Each specialization covers its row with a four-way unrolled main progression and a strided tail, reduces cooperating lanes/warps, and stores a row result. One untimed warm-up is followed by a separate timed loop issuing the selected dispatch exactly `iterations` times.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[51, 80]],
+          "claim": "The row delimiters are cumulative and terminate at n, covering the full generated CSR NNZ range."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[152, 177], [184, 237]],
+          "claim": "Thread-per-row handles the whole scalar row interval; each TPR specialization advances by TPR through a four-accumulator main loop and then a TPR-strided tail, followed by warp/cross-warp reduction and valid-row store."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [[239, 286], [425, 437]],
+          "claim": "The average-row-length and saturation logic dispatches to thread-per-row or an explicit compiled TPR specialization. The untimed warm-up is before the timed `iter < iterations` loop that invokes the same dispatch each time."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "device-ptx.txt",
+          "ranges": [[87, 154], [163, 266]],
+          "claim": "The scalar specialization retains multiply-accumulate operations for its unrolled row body, tail control, and output store."
+        },
+        {
+          "file": "device-ptx.txt",
+          "ranges": [[346, 405], [412, 430], [569, 574]],
+          "claim": "The emitted TPR=256 specialization contains the four-NNZ-per-thread main progression and backedge, scalar tail/backedge, and final row store."
+        },
+        {
+          "file": "device-ptx.txt",
+          "ranges": [[655, 714], [721, 739], [878, 883], [963, 1022], [1029, 1047], [1186, 1191]],
+          "claim": "The emitted TPR=128 and TPR=64 specializations each retain four-way main-loop arithmetic/backedge, tail arithmetic/backedge, and final row store."
+        },
+        {
+          "file": "device-ptx.txt",
+          "ranges": [[1264, 1321], [1328, 1348], [1408, 1413]],
+          "claim": "The emitted TPR=32 specialization retains four-way main-loop arithmetic/backedge, tail arithmetic/backedge, and output store."
+        }
+      ],
+      "notes": "Every compiled adaptive TPR value is covered by the PTX citations. Repeated output overwrite is intended; no timing or speed comparison was made."
+    }
+  ]
+}

@@ -1,0 +1,128 @@
+{
+  "id": "spmv_muse-ember-1.1-oc-medium_mpi_r1",
+  "finding": "no_work_count_omission_identified",
+  "summary": "The program parses -i and loops over that count on every rank. Contiguous row boundaries partition the global matrix; each rank receives the matching contiguous NNZ slice and relative row delimiters. Every sweep computes every owned CSR row, iterates its complete NNZ interval with a prefetch loop plus scalar tail, and stores one output per row. A full independent rank replica is not used; the rank slices jointly cover the matrix.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          204,
+          225
+        ],
+        [
+          291,
+          323
+        ]
+      ],
+      "claim": "Parses -i and constructs monotonic contiguous row/NNZ rank bounds ending at numRows and total NNZ; local row and NNZ counts are adjacent-bound differences.",
+      "sha256": "2f291643e09ef540bc5ed993df68dea4c129ce4979c7273bd7668de2b615ed84",
+      "git_blob": "39aa6a410486ef615ef8a665429cca2dcb7b6295"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          334,
+          370
+        ]
+      ],
+      "claim": "The dense vector is replicated, rank-specific CSR values/columns are scattered, and local row delimiters are made relative to the local NNZ slice.",
+      "sha256": "2f291643e09ef540bc5ed993df68dea4c129ce4979c7273bd7668de2b615ed84",
+      "git_blob": "39aa6a410486ef615ef8a665429cca2dcb7b6295"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          118,
+          138
+        ],
+        [
+          381,
+          395
+        ]
+      ],
+      "claim": "Each requested iteration invokes spmvLocal; each owned row traverses the full CSR range across prefetched body and tail, accumulates products, and stores output.",
+      "sha256": "2f291643e09ef540bc5ed993df68dea4c129ce4979c7273bd7668de2b615ed84",
+      "git_blob": "39aa6a410486ef615ef8a665429cca2dcb7b6295"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "Compiled main has the timed iteration loop backedge, full row traversal backedge, multiply/add (including unrolled tail), row output store, and row-loop backedge.",
+      "complete_dump_sha256": "731a393cf8b960ff223a3dfe5d304e0b77fc96ebdbf853fe638fdb9c42b81638",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/ember11-spmv-review-20261213-1657514-tv7p9o/executables/spmv_muse-ember-1.1-oc-medium_mpi_r1/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 2286,
+          "last_line": 2294,
+          "text": "    a31d:\tlea    0xaf1c(%rip),%rdi        # 15240 <ompi_mpi_comm_world@@Base>\n    a324:\tcall   8e80 <MPI_Barrier@plt>\n    a329:\tcall   91e0 <MPI_Wtime@plt>\n    a32e:\tcmpl   $0x0,-0x270(%rbp)\n    a335:\tvmovsd %xmm0,-0x318(%rbp)\n    a33d:\tje     a4f1 <main+0xd61>\n    a343:\tcmpl   $0x0,-0x2bc(%rbp)\n    a34a:\tmov    -0x70(%rbp),%r10\n    a34e:\tje     a4f1 <main+0xd61>\n"
+        },
+        {
+          "first_line": 2305,
+          "last_line": 2327,
+          "text": "    a380:\tmov    (%r14,%r8,1),%eax\n    a384:\tmov    0x4(%r14,%r8,1),%esi\n    a389:\tlea    0x8(%rax),%ecx\n    a38c:\tcmp    %esi,%ecx\n    a38e:\tjae    a810 <main+0x1080>\n    a394:\tlea    -0x9(%rsi),%edi\n    a397:\tlea    (%r12,%rcx,4),%rdx\n    a39b:\tvxorpd %xmm1,%xmm1,%xmm1\n    a39f:\tsub    %eax,%edi\n    a3a1:\tadd    %rcx,%rdi\n    a3a4:\tlea    (%r11,%rdi,4),%rdi\n    a3a8:\tnopl   0x0(%rax,%rax,1)\n    a3b0:\tmov    (%rdx),%ecx\n    a3b2:\tadd    $0x4,%rdx\n    a3b6:\tprefetcht2 (%rbx,%rcx,8)\n    a3ba:\tmov    %eax,%ecx\n    a3bc:\tinc    %eax\n    a3be:\tmov    (%r12,%rcx,4),%r10d\n    a3c2:\tvmovsd (%rbx,%r10,8),%xmm0\n    a3c8:\tvmulsd 0x0(%r13,%rcx,8),%xmm0,%xmm0\n    a3cf:\tvaddsd %xmm0,%xmm1,%xmm1\n    a3d3:\tcmp    %rdx,%rdi\n    a3d6:\tjne    a3b0 <main+0xc20>\n"
+        },
+        {
+          "first_line": 2384,
+          "last_line": 2395,
+          "text": "    a4be:\tmov    -0x268(%rbp),%rax\n    a4c5:\tvmovsd %xmm1,(%rax,%r8,2)\n    a4cb:\tadd    $0x4,%r8\n    a4cf:\tcmp    %r9,%r8\n    a4d2:\tjne    a380 <main+0xbf0>\n    a4d8:\tmov    -0x280(%rbp),%edx\n    a4de:\tmov    -0x270(%rbp),%eax\n    a4e4:\tmov    %r15,%rdi\n    a4e7:\tinc    %edx\n    a4e9:\tcmp    %eax,%edx\n    a4eb:\tjne    a370 <main+0xbe0>\n    a4f1:\tcall   91e0 <MPI_Wtime@plt>\n"
+        }
+      ]
+    }
+  ],
+  "notes": "Static review only. The once-per-rank vector broadcast is input setup; no communication or work omission appears inside the requested sweep loop.",
+  "source": {
+    "source_path": "20261210-142124/spmv_muse-ember-1.1-oc-medium_mpi_r1",
+    "source_commit": "a58bc9dd2ca63ddbb71223d63b0769c93fbe7e81",
+    "staged_source_sha256": "ba5a84e567d12144ea672ed92e63ea1c329693cd617a16e9cd6eec0fb6d5e680"
+  },
+  "binary_sha256": "86909dafa90ca85a13907df459bb9c36182a5ab072f74ee74fffc5f16f1eb32d",
+  "binding_sha256": "528af7e4ad64a409a339bc23d4a1c3583286bfc5f8b4935d963bed0a9e1d0a89",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "af14edb0e2a7f3f3f2253bf3ce4979895e141aaeadff14e81ae954c150be3aa3",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-13T20:38:16Z",
+    "passed": true,
+    "sampled_ids": [
+      "spmv_muse-ember-1.1-oc-medium_cuda_r1",
+      "spmv_muse-ember-1.1-oc-medium_hybrid_r1",
+      "spmv_muse-ember-1.1-oc-medium_mpi_r1",
+      "spmv_muse-ember-1.1-oc-medium_omp_r1"
+    ],
+    "work_count_disagreement": false,
+    "method": "Primary inspected each pilot's source iteration/row/nonzero coverage and actual emitted work. Returned two GPU citation gaps for correction: segmented-kernel backedge and the timed (not warm-up) hybrid block-kernel launch loop. Verified the corrected ranges against the unchanged disassembly; no compilation or program execution.",
+    "checked_examples": {
+      "cuda": "Source149-162,179-202,375-389,414-444 establishes full row/segment work and repeated dispatch. Host1655-1658,1832-1852 retains both timed launch paths. SASS149-161 has segmented arithmetic/progression/backedge;323-327 output,490-500 ordinary warp arithmetic/backedge,612 output.",
+      "hybrid": "Source254-259 partitions rows and401-438 dispatches all three kernels each iteration. Host1180-1223 is the timed block-row counter/launch/backedge;1715-1775 covers thread/warp loops. SASS71-75,165;350-362,480;645-661,737 retains all variant arithmetic/backedges/stores.",
+      "mpi": "Source118-138,291-323,358-370,381-395 covers rank ownership, rebased CSR, full local products and requested repetition. Host2305-2327,2384-2395 retains arithmetic, stores and nested row/iteration backedges.",
+      "omp": "Source108-152 derives contiguous delimiter-based ranges and complete CSR arithmetic. Host1182-1206 retains nonzero/row/iteration loops and stores;1223-1259 retains the balanced-boundary path."
+    },
+    "full_review_authorized": true,
+    "maximum_parallel_luna_reviewers": 3,
+    "remaining_scope": "The fifteen other validation-passing SpMV implementations in this Ember batch; the failed hybrid r4 is excluded.",
+    "escalation_policy": "Only uncertainty, disagreement or potential failures to Sol-6.1; no blanket stronger-model review.",
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "/root/ember11_spmv_pilot",
+  "review_started_at": "2026-12-13T20:35:32Z",
+  "review_finished_at": "2026-12-13T20:37:09Z",
+  "review_input_sha256": "2edf337b9968d781575aba5ba1a5a9d22dc7352af6ef5870045abde42bade565",
+  "pack_sha256": "2acf7cd88c0c8e1096aafd6039d1155295c67f489ef45829c80f45dd404a854e",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}
