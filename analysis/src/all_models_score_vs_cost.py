@@ -40,6 +40,18 @@ PRICING_SELECTION_POLICY = (
 # is no longer present in the live catalog; its last OpenRouter rate is combined
 # with a current public source for the cached-input rate.
 MODELS = {
+    "deepseek-v4.1-flash-1214-oc-high": {
+        "label": "DeepSeek V4.1 Flash 1214 High (OpenCode)", "color": "#2c70a3", "marker": "^",
+        "pricing_as_of": "2026-12-18", "pricing_model_id": "deepseek/deepseek-v4.1-flash-1214",
+        "input_price": 0.035, "cached_input_price": 0.001, "output_price": 0.22,
+        "pricing_provider": "ModelRun", "pricing_provider_tag": "modelrun/fp4", "pricing_quantization": "fp4",
+        "pricing_endpoint_url": "https://openrouter.ai/api/v1/models/deepseek/deepseek-v4.1-flash-1214/endpoints",
+        "pricing_source_url": "https://openrouter.ai/deepseek/deepseek-v4.1-flash-1214",
+        "secondary_pricing_source_url": "https://opencode.ai/inference/go/v1/models",
+        "pricing_selection_policy": "Cheapest live non-batch endpoint for the 1214 edition and the observed token mix, with sufficient context and output limits for all requests.",
+        "pricing_match_note": "The OpenCode Go catalog and the comparison endpoint identify the December 14 edition. ModelRun FP4 is a price reference, not the measured serving configuration or subscription bill.",
+        "cost_method": "Exact native OpenCode request counters including compaction. Input includes cache; output includes reasoning. Flat context pricing, no cache writes.",
+    },
     "muse-ember-1.1-oc-medium": {
         "label": "Muse Ember 1.1 Medium (OpenCode)", "color": "#b66c20", "marker": "^",
         "pricing_as_of": "2026-12-13", "pricing_model_id": "meta/muse-ember-1.1",
@@ -523,42 +535,43 @@ EXCLUDED_MODELS = {
 # Offsets are in display points. These deliberately mirror the paper's manual
 # annotation style and keep the dense central cluster readable.
 LABEL_OFFSETS = {
-    "muse-ember-1.1-oc-medium": (8, 52),
-    "gpt-6.2-astra-medium": (8, 25),
-    "gpt-6.2-sol-medium": (0, 36),
+    "deepseek-v4.1-flash-1214-oc-high": (-28, 23),
+    "muse-ember-1.1-oc-medium": (-7, 41),
+    "gpt-6.2-astra-medium": (8, 36),
+    "gpt-6.2-sol-medium": (0, 45),
     "claude-fable-5.1-cc-medium": (-7, -19),
-    "gpt-6.1-terra-ultra": (32, 23),
-    "beam-1.0-oc-medium": (-7, -10),
-    "gpt-6.1-terra-xhigh": (-45, 20),
-    "gpt-6.1-terra-medium": (-20, 0),
-    "claude-haiku-5.5-oc-medium": (-85, -33),
-    "deepseek-v4.1-flash-oc-high": (-8, 23),
+    "gpt-6.1-terra-ultra": (9, 11),
+    "beam-1.0-oc-medium": (8, -4),
+    "gpt-6.1-terra-xhigh": (0, 25),
+    "gpt-6.1-terra-medium": (8, -3),
+    "claude-haiku-5.5-oc-medium": (0, -41),
+    "deepseek-v4.1-flash-oc-high": (-9, -28),
     "gpt-6-luna-oc-medium": (8, 12),
-    "gpt-6.1-sol-oc-medium": (-20, 29),
-    "claude-sonnet-5.5-cc-medium": (35, 27),
-    "claude-haiku-5.5-cc-medium": (-7, 8),
-    "gpt-6.1-sol-medium": (-7, 10),
-    "gpt-6.1-sol-xhigh": (-7, 12),
+    "gpt-6.1-sol-oc-medium": (-53, 57),
+    "claude-sonnet-5.5-cc-medium": (8, 15),
+    "claude-haiku-5.5-cc-medium": (-8, -10),
+    "gpt-6.1-sol-medium": (0, 38),
+    "gpt-6.1-sol-xhigh": (0, 35),
     "claude-opus-5.5-cc-medium": (-7, 12),
-    "gpt-6-sol-medium": (-7, 9),
+    "gpt-6-sol-medium": (-4, -28),
     "gpt-6-luna-medium": (7, -6),
-    "gpt-6-astra-medium": (7, -4),
+    "gpt-6-astra-medium": (9, -4),
     "claude-fable-5-cc-medium": (-7, -8),
-    "claude-opus-5-cc-medium": (-7, -6),
+    "claude-opus-5-cc-medium": (-8, 13),
     "claude-sonnet-5-cc-medium": (7, -9),
     "deepseek-v4-flash": (-7, 2),
     "gpt-5-mini": (7, 0),
-    "gpt-5.6-luna-xhigh": (-7, -2),
+    "gpt-5.6-luna-xhigh": (0, -22),
     "qwen3.7-plus": (-7, 0),
     "claude-haiku-4.5": (-7, 0),
     "gpt-4.1": (7, 0),
     "qwen-3.6-27B-udq4": (-7, 2),
     "gpt-5.2-codex": (-7, -7),
     "gpt-5.2": (-7, -4),
-    "gpt-5.6-terra-xhigh": (-7, -9),
+    "gpt-5.6-terra-xhigh": (8, -16),
     "claude-sonnet-4.5": (7, 8),
     "gemini-3-pro-preview": (7, -7),
-    "gpt-5.6-sol-xhigh": (7, -10),
+    "gpt-5.6-sol-xhigh": (8, -6),
     "claude-opus-4.6": (-7, 0),
 }
 
@@ -783,14 +796,14 @@ def _format_cost(value: float, _position: float) -> str:
 
 def draw_figure(summary: pd.DataFrame, path: Path) -> None:
     configure_plot_style()
-    figure, axis = plt.subplots(figsize=(8.0, 5.0))
+    figure, axis = plt.subplots(figsize=(9.5, 6.25))
 
     for row in summary.itertuples(index=False):
         config = MODELS[row.model]
         axis.scatter(
             row.estimated_cost_usd_per_run,
             row.mean_overall_score,
-            s=105,
+            s=76,
             color=config["color"],
             marker=config["marker"],
             edgecolor="black",
@@ -798,25 +811,30 @@ def draw_figure(summary: pd.DataFrame, path: Path) -> None:
             zorder=3,
         )
         offset_x, offset_y = LABEL_OFFSETS[row.model]
+        centered = offset_x == 0 or row.model == "deepseek-v4.1-flash-1214-oc-high"
+        right = offset_x < 0 and not centered
         axis.annotate(
             row.model_label + (" *" if row.uncertain_usage_run_count else ""),
             (row.estimated_cost_usd_per_run, row.mean_overall_score),
             xytext=(offset_x, offset_y),
             textcoords="offset points",
-            ha="right" if offset_x < 0 else "left",
+            ha="center" if centered else ("right" if right else "left"),
             va="center",
             fontsize=8.5,
-            arrowprops={"arrowstyle": "-", "color": config["color"], "linewidth": 0.5, "shrinkB": 7}
-            if row.model in {"muse-ember-1.1-oc-medium", "gpt-6.2-astra-medium", "gpt-6.2-sol-medium", "claude-fable-5.1-cc-medium", "claude-sonnet-5.5-cc-medium", "gpt-6.1-sol-oc-medium", "deepseek-v4.1-flash-oc-high", "claude-haiku-5.5-oc-medium", "gpt-6.1-terra-xhigh", "gpt-6.1-terra-ultra"} else None,
+            arrowprops={
+                "arrowstyle": "-", "color": config["color"], "linewidth": 0.5, "shrinkB": 6,
+                "relpos": (0.5 if centered else float(right), 0.5),
+            }
+            if abs(offset_y) >= 15 else None,
             zorder=4,
         )
 
     axis.set_xscale("log")
     axis.set_xlim(min(0.012, summary.estimated_cost_usd_per_run.min() * 0.75), max(1.55, summary.estimated_cost_usd_per_run.max() * 1.8))
-    axis.set_ylim(3.1, max(9.1, summary.mean_overall_score.max() + 0.5))
+    axis.set_ylim(3.1, max(9.65, summary.mean_overall_score.max() + 0.5))
     axis.xaxis.set_major_locator(FixedLocator([0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0]))
     axis.xaxis.set_major_formatter(FuncFormatter(_format_cost))
-    axis.set_yticks(np.arange(3.5, 8.6, 0.5))
+    axis.set_yticks(np.arange(3.5, 9.1, 0.5))
     axis.set_xlabel("Estimated API Cost per Run (USD, log scale)")
     axis.set_ylabel("Mean Overall Score")
     axis.grid(alpha=0.3, which="major")

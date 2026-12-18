@@ -1,0 +1,146 @@
+{
+  "id": "spmv_deepseek-v4.1-flash-1214-oc-high_omp_r1",
+  "finding": "no_work_count_omission_identified",
+  "summary": "The timed host main dispatches main._omp_fn.0 through GOMP_parallel. That worker carries an iteration counter with a barrier/backedge, distributes rows among threads, traverses each row's CSR elements, performs multiply/add, and stores output. These are the timed worker instructions, distinct from the separate spmvCpu validation worker. Static assessment only.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          49,
+          77
+        ],
+        [
+          96,
+          113
+        ]
+      ],
+      "claim": "CSR construction records row starts and terminal n; row routine loops over the row's full delimiter span, accumulates sparse value times dense vector, and stores output; row loop is OpenMP parallelized.",
+      "sha256": "93253dc741dff08778e5d9c844b2da1753e391ad42eeb9fb1e723b0f063181b1",
+      "git_blob": "695d0d26ec3cc87ebde493316dae834308167f30"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          227,
+          257
+        ]
+      ],
+      "claim": "Timed region loops iterations and schedules all numRows through omp-for, with output available for print/validation after the timer.",
+      "sha256": "93253dc741dff08778e5d9c844b2da1753e391ad42eeb9fb1e723b0f063181b1",
+      "git_blob": "695d0d26ec3cc87ebde493316dae834308167f30"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          176,
+          177
+        ],
+        [
+          229,
+          242
+        ]
+      ],
+      "claim": "Operator check: -i sets the iteration count used at the timed entry.",
+      "sha256": "93253dc741dff08778e5d9c844b2da1753e391ad42eeb9fb1e723b0f063181b1",
+      "git_blob": "695d0d26ec3cc87ebde493316dae834308167f30"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "Main starts timing, passes main._omp_fn.0 to GOMP_parallel, then takes the ending timestamp.",
+      "complete_dump_sha256": "2c1fde70fc149974f5e75ec847a4a8b8fe0882774101b7e817770debdb72176b",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/flash1214-spmv-review-20261218-914684-l9z8gc/executables/spmv_deepseek-v4.1-flash-1214-oc-high_omp_r1/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 586,
+          "last_line": 600,
+          "text": "    19bd:\tcall   1170 <std::chrono::_V2::system_clock::now()@plt>\n    19c2:\tvmovdqa -0x130(%rbp),%ymm7\n    19ca:\txor    %edx,%edx\n    19cc:\tmov    %r15,%rsi\n    19cf:\tmov    -0x138(%rbp),%rcx\n    19d6:\tlea    0x653(%rip),%rdi        # 2030 <main._omp_fn.0>\n    19dd:\tmov    %rax,%r13\n    19e0:\tmov    %rcx,-0x48(%rbp)\n    19e4:\tmov    -0x158(%rbp),%rcx\n    19eb:\tvmovdqa %ymm7,-0x70(%rbp)\n    19f0:\tmov    %rcx,-0x50(%rbp)\n    19f4:\txor    %ecx,%ecx\n    19f6:\tvzeroupper\n    19f9:\tcall   1210 <GOMP_parallel@plt>\n    19fe:\tcall   1170 <std::chrono::_V2::system_clock::now()@plt>\n"
+        }
+      ]
+    },
+    {
+      "file": "host-assembly.txt",
+      "claim": "Timed main worker loops iterations via %ebx and barrier/backedge, assigns row chunks, traverses CSR elements with vmulsd/vaddsd and a nonzero backedge, stores each row output, then advances the row loop.",
+      "complete_dump_sha256": "2c1fde70fc149974f5e75ec847a4a8b8fe0882774101b7e817770debdb72176b",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/flash1214-spmv-review-20261218-914684-l9z8gc/executables/spmv_deepseek-v4.1-flash-1214-oc-high_omp_r1/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 978,
+          "last_line": 1016,
+          "text": "0000000000002030 <main._omp_fn.0>:\n    2030:\tendbr64\n    2034:\tpush   %r15\n    2036:\tpush   %r14\n    2038:\tpush   %r13\n    203a:\tpush   %r12\n    203c:\tpush   %rbp\n    203d:\tpush   %rbx\n    203e:\tsub    $0x18,%rsp\n    2042:\tmov    0x2c(%rdi),%eax\n    2045:\tmov    0x28(%rdi),%esi\n    2048:\tmov    %eax,0x8(%rsp)\n    204c:\tmov    %esi,0xc(%rsp)\n    2050:\ttest   %eax,%eax\n    2052:\tje     2196 <main._omp_fn.0+0x166>\n    2058:\tmov    %rdi,%rbp\n    205b:\txor    %ebx,%ebx\n    205d:\ttest   %esi,%esi\n    205f:\tjne    2081 <main._omp_fn.0+0x51>\n    2061:\tjmp    2189 <main._omp_fn.0+0x159>\n    2066:\tcs nopw 0x0(%rax,%rax,1)\n    2070:\tcall   1250 <GOMP_barrier@plt>\n    2075:\tinc    %ebx\n    2077:\tcmp    %ebx,0x8(%rsp)\n    207b:\tje     2196 <main._omp_fn.0+0x166>\n    2081:\tcall   1260 <omp_get_num_threads@plt>\n    2086:\tmov    %eax,%r12d\n    2089:\tcall   1230 <omp_get_thread_num@plt>\n    208e:\txor    %edx,%edx\n    2090:\tmov    %eax,%ecx\n    2092:\tmov    0xc(%rsp),%eax\n    2096:\tdiv    %r12d\n    2099:\tcmp    %edx,%ecx\n    209b:\tjb     2180 <main._omp_fn.0+0x150>\n    20a1:\timul   %eax,%ecx\n    20a4:\tadd    %ecx,%edx\n    20a6:\tlea    (%rax,%rdx,1),%ecx\n    20a9:\tcmp    %ecx,%edx\n    20ab:\tjae    2070 <main._omp_fn.0+0x40>\n"
+        },
+        {
+          "first_line": 1017,
+          "last_line": 1058,
+          "text": "    20ad:\tmov    0x18(%rbp),%rcx\n    20b1:\tdec    %eax\n    20b3:\tmov    0x8(%rbp),%rsi\n    20b7:\txor    %r8d,%r8d\n    20ba:\tlea    0x4(,%rax,4),%r12\n    20c2:\tlea    0x1(%rdx),%eax\n    20c5:\tmov    (%rcx),%rdi\n    20c8:\tmov    0x10(%rbp),%rcx\n    20cc:\tmov    (%rsi),%r14\n    20cf:\tmov    0x0(%rbp),%rsi\n    20d3:\tmov    (%rcx),%rcx\n    20d6:\tmov    (%rsi),%r13\n    20d9:\tlea    (%rcx,%rax,4),%r11\n    20dd:\tmov    0x20(%rbp),%rax\n    20e1:\tlea    (%rcx,%rdx,4),%r10\n    20e5:\tmov    (%rax),%rax\n    20e8:\tlea    (%rax,%rdx,8),%r9\n    20ec:\tmov    (%r11,%r8,1),%edx\n    20f0:\tmov    (%r10,%r8,1),%eax\n    20f4:\tcmp    %edx,%eax\n    20f6:\tjae    215d <main._omp_fn.0+0x12d>\n    20f8:\tnopl   0x0(%rax,%rax,1)\n    2100:\tdec    %edx\n    2102:\tlea    (%r14,%rax,4),%rsi\n    2106:\tlea    0x0(%r13,%rax,8),%rcx\n    210b:\tvxorpd %xmm1,%xmm1,%xmm1\n    210f:\tsub    %eax,%edx\n    2111:\txor    %eax,%eax\n    2113:\tdata16 cs nopw 0x0(%rax,%rax,1)\n    211e:\txchg   %ax,%ax\n    2120:\tmov    (%rsi,%rax,4),%r15d\n    2124:\tvmovsd (%rdi,%r15,8),%xmm0\n    212a:\tmov    %rax,%r15\n    212d:\tvmulsd (%rcx,%rax,8),%xmm0,%xmm0\n    2132:\tinc    %rax\n    2135:\tvaddsd %xmm0,%xmm1,%xmm1\n    2139:\tcmp    %rdx,%r15\n    213c:\tjne    2120 <main._omp_fn.0+0xf0>\n    213e:\tvmovsd %xmm1,(%r9,%r8,2)\n    2144:\tadd    $0x4,%r8\n    2148:\tcmp    %r8,%r12\n    214b:\tje     2070 <main._omp_fn.0+0x40>\n"
+        },
+        {
+          "first_line": 1063,
+          "last_line": 1076,
+          "text": "    215d:\tvxorpd %xmm1,%xmm1,%xmm1\n    2161:\tvmovsd %xmm1,(%r9,%r8,2)\n    2167:\tadd    $0x4,%r8\n    216b:\tcmp    %r8,%r12\n    216e:\tjne    2151 <main._omp_fn.0+0x121>\n    2170:\tjmp    2070 <main._omp_fn.0+0x40>\n    2175:\tdata16 cs nopw 0x0(%rax,%rax,1)\n    2180:\tinc    %eax\n    2182:\txor    %edx,%edx\n    2184:\tjmp    20a1 <main._omp_fn.0+0x71>\n    2189:\tcall   1250 <GOMP_barrier@plt>\n    218e:\tinc    %ebx\n    2190:\tcmp    %ebx,0x8(%rsp)\n    2194:\tjne    2189 <main._omp_fn.0+0x159>\n"
+        }
+      ]
+    }
+  ],
+  "source": {
+    "source_path": "20261216-135024/spmv_deepseek-v4.1-flash-1214-oc-high_omp_r1",
+    "source_commit": "6215da45fd8c9e4d4860f5d395d056b80e63041b",
+    "staged_source_sha256": "8b6d1bb6d64496055234779161997460c65fbad02b5dd8df8de938c47bf356c2"
+  },
+  "binary_sha256": "e81561d20ee00901af4319f86dd48d49cc0a0cb842026f6d04c70b699c3151e5",
+  "binding_sha256": "614b38d3b1e8af0a0c6b0d0d150adafc992eb8b147f3dfd9cf656bc3f1521e7d",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "e3adae1ae8bd25d104c4e546a82eacc8e23854a4cd39cde5f4defb2ca73461d7",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-18T10:04:27Z",
+    "passed": true,
+    "sampled_ids": [
+      "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r1",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_hybrid_r1",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_mpi_r1",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_omp_r1"
+    ],
+    "work_count_disagreement": false,
+    "method": "Source, dispatch and emitted-work spot check of each pilot against its actual timed path. Returned initial citations to distinguish validation-only calls from timed paths. Preserved v1 and v2. Augmented v2 with command-line and loop citations and corrected the clock ordinal; no change of finding or program.",
+    "checked_examples": {
+      "cuda": "Source20-38,205-206,278-291; host1345-1372 dispatch in timing loop; SASS35-51,95,159-171 and283: CSR load, arithmetic, backedge, store.",
+      "hybrid": "Source126-184,272-273,308-369,417-423; host1630-1656 identifies e230 as timed GOMP worker, 3158-3239 includes per-slice loop, device stub, counter, branch at e35b and stream wait. SASS93-95,453,675: product, backward branches, store.",
+      "mpi": "Source123-135,204-205,242-273,305-313; timed main after first clock at 2016, inlined multiply/add and row store 2049-2057, nested backedges 2055,2060,2065; reference call at 2008 not counted.",
+      "omp": "Source96-104,176-177,229-242; host586-600 timed main._omp_fn.0, 999-1016 barrier and iteration test and row bounds, 1048-1068 nonzeros, products, store and branch back to 2070; separate validation worker excluded."
+    },
+    "full_review_authorized": true,
+    "maximum_parallel_luna_reviewers": 3,
+    "remaining_scope": "Sixteen additional SpMV implementations in the DeepSeek 1214 batch (r2-r5 for each backend).",
+    "escalation_policy": "Only uncertainty, disagreement or potential failures to Sol-6.1; no blanket stronger-model review.",
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "/root/flash1214_spmv_pilot",
+  "review_started_at": "2026-12-18T10:01:56Z",
+  "review_finished_at": "2026-12-18T10:02:35Z",
+  "review_input_sha256": "ecafd4f580fdce4f6a4c8e395d20ccef72b10922ecba3e8da439fc78cac167f6",
+  "pack_sha256": "f2b52746ac43a20a357b04f87a447e411b09db02dd85cc4713f37c00469e7723",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

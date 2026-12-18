@@ -1,0 +1,106 @@
+{
+  "id": "spmv_deepseek-v4.1-flash-1214-oc-high_mpi_r2",
+  "finding": "no_work_count_omission_identified",
+  "summary": "Each rank's contiguous rows and corresponding CSR nnz slice are used. Between the timed system_clock calls the compiler inlines the local SpMV inside the iterations loop: row and nnz loops each do products, additions and output stores; branches return to nonzero, row, and iteration heads.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          98,
+          109
+        ],
+        [
+          173,
+          180
+        ],
+        [
+          246,
+          263
+        ],
+        [
+          276,
+          284
+        ]
+      ],
+      "claim": "Full row partition, matching sliced nnz arrays and rebased delimiters; timed loop calls local SpMV iterations times.",
+      "sha256": "91f9d6cce575d23a20787dd1a605e56c402dfe11af55276e4a86da462c6933eb",
+      "git_blob": "14d86eadfe016ae37ab2faf57289782505b10359"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          243,
+          250
+        ]
+      ],
+      "claim": "Operator check: complete timing, partition, iteration parameter or output context for the cited path.",
+      "sha256": "91f9d6cce575d23a20787dd1a605e56c402dfe11af55276e4a86da462c6933eb",
+      "git_blob": "14d86eadfe016ae37ab2faf57289782505b10359"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "Barrier and start clock precede compiled timed body; body has vmulsd/vaddsd and row stores, branches at 9f4c (nnz), 9f62 (rows), 9f68 (iterations), and end clock at 9f71.",
+      "complete_dump_sha256": "ee11b426db7424889bd2d2da6f053bd09a80a870a2f452d6bec570f9428dcc65",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/flash1214-spmv-review-20261218-914684-l9z8gc/executables/spmv_deepseek-v4.1-flash-1214-oc-high_mpi_r2/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 2078,
+          "last_line": 2085,
+          "text": "    9e8d:\tlea    0xa18c(%rip),%rdi        # 14020 <ompi_mpi_comm_world@@Base>\n    9e94:\tcall   8e90 <MPI_Barrier@plt>\n    9e99:\tcall   8b70 <std::chrono::_V2::system_clock::now()@plt>\n    9e9e:\tmov    -0xb0(%rbp),%r12\n    9ea5:\tmov    %rax,-0x210(%rbp)\n    9eac:\tmov    -0x1f8(%rbp),%eax\n    9eb2:\ttest   %eax,%eax\n    9eb4:\tje     9f71 <main+0x7a1>\n"
+        },
+        {
+          "first_line": 2096,
+          "last_line": 2129,
+          "text": "    9ef0:\txor    %r9d,%r9d\n    9ef3:\tdata16 cs nopw 0x0(%rax,%rax,1)\n    9efe:\txchg   %ax,%ax\n    9f00:\tmov    (%rdi,%r9,1),%eax\n    9f04:\tmov    0x4(%rdi,%r9,1),%edx\n    9f09:\tmov    %rdi,%r11\n    9f0c:\tcmp    %edx,%eax\n    9f0e:\tjae    a390 <main+0xbc0>\n    9f14:\tdec    %edx\n    9f16:\tlea    (%r14,%rax,4),%r10\n    9f1a:\tlea    0x0(%r13,%rax,8),%rdi\n    9f1f:\tvxorpd %xmm1,%xmm1,%xmm1\n    9f23:\tsub    %eax,%edx\n    9f25:\tmov    %r11,-0x1e8(%rbp)\n    9f2c:\txor    %eax,%eax\n    9f2e:\txchg   %ax,%ax\n    9f30:\tmov    (%r10,%rax,4),%r11d\n    9f34:\tvmovsd (%rbx,%r11,8),%xmm0\n    9f3a:\tmov    %rax,%r11\n    9f3d:\tvmulsd (%rdi,%rax,8),%xmm0,%xmm0\n    9f42:\tinc    %rax\n    9f45:\tvaddsd %xmm0,%xmm1,%xmm1\n    9f49:\tcmp    %rdx,%r11\n    9f4c:\tjne    9f30 <main+0x760>\n    9f4e:\tmov    -0x1e8(%rbp),%rdi\n    9f55:\tvmovsd %xmm1,(%r12,%r9,2)\n    9f5b:\tadd    $0x4,%r9\n    9f5f:\tcmp    %r9,%r8\n    9f62:\tjne    9f00 <main+0x730>\n    9f64:\tinc    %ecx\n    9f66:\tcmp    %esi,%ecx\n    9f68:\tjne    9ef0 <main+0x720>\n    9f6a:\tmov    %rdi,-0x1e8(%rbp)\n    9f71:\tcall   8b70 <std::chrono::_V2::system_clock::now()@plt>\n"
+        }
+      ]
+    }
+  ],
+  "source": {
+    "source_path": "20261216-135024/spmv_deepseek-v4.1-flash-1214-oc-high_mpi_r2",
+    "source_commit": "6215da45fd8c9e4d4860f5d395d056b80e63041b",
+    "staged_source_sha256": "416b94c2b7a9f5cadb055adb1f833b0dbf150585546bb7596a6000f6fdfac7fa"
+  },
+  "binary_sha256": "4adf0b0dfd66a4d819ceef0ac184481e80ec8f9cb6489beec5d9b19fab053f51",
+  "binding_sha256": "bf051414d354f27cdf79b406532723187722e72366961936d255149e3430ddc1",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "4b5cf467bfb366e26f5625a0384c53b383ef957211b6b6bee0e1f9a0f326f058",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-18T10:12:33Z",
+    "passed": true,
+    "work_count_disagreement": false,
+    "sampled_ids": [
+      "spmv_deepseek-v4.1-flash-1214-oc-high_mpi_r2",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_omp_r5"
+    ],
+    "method": "Checked bindings and actual loop/arithmetic excerpts for all eight. Requested and received revised MPI inline path evidence. Expanded source ranges to include exact command-line, timed entry, rank ownership or store lines. Original and revised submissions retained; no verdict changes. No runtime tests.",
+    "checked_examples": {
+      "mpi_r2": "Source 243-263 rebases a complete CSR slice; 276-284 timed iterations. Assembly 2080-2129 encloses product/add 2115-17, store 2121, NNZ/row/pass branches 2119/2124/2127.",
+      "omp_r5": "Source 96-109 and 223-233 assign every row and repeat the multiplication. Host 581-607 encloses GOMP_parallel with a counter and a backward branch; worker 969-977 retains multiply/add, store and both row and nonzero loops."
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "/root/flash1214_spmv_cpu",
+  "review_started_at": "2026-12-18T10:08:21Z",
+  "review_finished_at": "2026-12-18T10:09:45Z",
+  "review_input_sha256": "0828655317ad73c4f895f42154c4016653eabc0522cff5d814ea9cc319e0dbc2",
+  "pack_sha256": "fb9d34b35d9f1d00e82b93d21c2b96a2909dfb6f1859ad51c7c2374ad2411a69",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

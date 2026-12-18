@@ -4,6 +4,7 @@ require_relative "artifact_common"
 require_relative "codex_usage_records"
 require_relative "observer_continuations"
 require_relative "generation_method_amendments"
+require_relative "opencode_catalog"
 require_relative "../method/external-validation/tools/timing_audit/lib/external_validation_exclusions"
 
 # Checks retained batch evidence without needing the native workspace or Git sources.
@@ -246,7 +247,7 @@ module BatchVerification
     end
   end
 
-  def verify_generation_observations!(campaign, observations, rows, usage: nil)
+  def verify_generation_observations!(campaign, observations, rows, usage: nil, go_contract: nil)
     raise 'generation observation scope differs' unless observations.size == rows.size && observations.map { |r| r.fetch('id') }.sort == rows.keys.sort
     if usage
       raise 'generation usage scope differs' unless usage.keys.sort == rows.keys.sort
@@ -275,8 +276,7 @@ module BatchVerification
         end
       elsif campaign['generation_harness'] == 'opencode'
         provider, model = observation.fetch('model').split('/', 2)
-        profile_model = { 'opencode-go/claude-haiku-5-5' => 'claude-haiku-5.5',
-          'opencode-go/beam-free' => 'beam-1.0', 'opencode-go/muse-ember-1.1-free' => 'muse-ember-1.1' }.fetch(observation.fetch('model'), model)
+        profile_model = OpenCodeCatalog.profile_model(observation.fetch('model'), go_contract)
         complete = observation.fetch('usage_complete')
         outcome = observation.fetch('outcome')
         raise "OpenCode generation identity differs #{id}" unless %w[openai opencode-go].include?(provider) &&
@@ -674,9 +674,12 @@ module BatchVerification
           verify_native_generation_revisions!(campaign, generation)
         end
       end
-      verify_generation_observations!(campaign, observations, rows, usage: usage)
+      verify_generation_observations!(campaign, observations, rows, usage: usage, go_contract: generation['go_catalog_contract'])
       if campaign['generation_harness'] == 'opencode'
         raise 'OpenCode generation harness differs' unless generation.fetch('harness') == 'opencode' && usage.nil?
+        if generation['go_catalog_contract']
+          OpenCodeCatalog.verify!(generation, observations, read_json.call('generation/model-admissions.json'))
+        end
         common_path = path("#{base}/generation/common-configuration.json")
         common = JSON.parse(File.read(common_path))
         observations.each do |observation|

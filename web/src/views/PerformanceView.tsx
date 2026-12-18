@@ -103,7 +103,11 @@ export function PerformanceView() {
   }, [analysisState.models, runs]);
   const modelOrder = analysis.models.map((model) => model.modelId);
   const highlights = useHighlightState("runIds", analysis.models.flatMap((model) => model.points.map((point) => point.runId)));
-  const chartHeight = Math.max(isNarrow ? 150 : 170, analysis.models.length * (isNarrow ? 40 : 46));
+  // Keep the ends of the median accessible even when all five run markers
+  // coincide on the x-axis. Preserve the spacing between their centers.
+  const pointInset = isNarrow ? 9 : 10;
+  const rowHeight = (isNarrow ? 32 : 36) + 2 * pointInset;
+  const chartHeight = Math.max(isNarrow ? 150 : 170, analysis.models.length * rowHeight);
   const rowStep = chartHeight / Math.max(1, analysis.models.length);
   const points = useMemo(() => analysis.models.flatMap((model, modelIndex) => {
     const orderedPoints = [...model.points].sort((left, right) =>
@@ -111,7 +115,6 @@ export function PerformanceView() {
     const shapeIndex = modelIndex % PERFORMANCE_POINT_SHAPES.length;
     const pointShape = PERFORMANCE_POINT_SHAPES[shapeIndex];
     const sizeMultiplier = pointShape === "triangle-up" ? 1.4 : pointShape === "diamond" ? 1.28 : 1;
-    const pointInset = isNarrow ? 4 : 5;
     const availableRowHeight = Math.max(0, rowStep - pointInset * 2);
     return orderedPoints.map((point, index) => ({
       ...point,
@@ -125,7 +128,7 @@ export function PerformanceView() {
       pointSize: Math.round((isNarrow ? 48 : 65) * sizeMultiplier),
       highlightSize: (Math.sqrt(Math.round((isNarrow ? 48 : 65) * sizeMultiplier)) + 8) ** 2,
     }));
-  }), [analysis.models, isNarrow, rowStep, highlights.selected]);
+  }), [analysis.models, isNarrow, pointInset, rowStep, highlights.selected]);
   const modelRows = useMemo(() => analysis.models.map((model, index) => ({
     ...model,
     rowIndex: index,

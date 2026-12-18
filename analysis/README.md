@@ -47,7 +47,7 @@ tiers:
 - Good-Top: scores 8-10
 
 Models are sorted by mean overall score from weakest to best. The horizontal layout is
-intentional: it keeps all 44 profile names and tier percentages legible at the paper's
+intentional: it keeps all 45 profile names and tier percentages legible at the paper's
 full text width. The script requires a balanced number of observations per model and
 writes both the vector figure and the exact aggregate table behind it.
 
@@ -157,8 +157,9 @@ for Sol 6.1, 2026-10-14 for Haiku 5.5, 2026-10-15 for Sonnet 5.5 and 2026-10-18
 for Sol 6.1 in OpenCode, 2026-10-19 for Luna 6 in OpenCode, 2026-10-24
 for DeepSeek V4.1 Flash in OpenCode, and 2026-10-28 for Haiku 5.5 in OpenCode
 and Terra 6.1 in Codex, 2026-10-30 for Beam 1.0 in OpenCode, and 2026-11-07
-for Fable 5.1 in Claude Code, 2026-11-25 for Astra/Sol 6.2 in Codex, and
-2026-12-13 for Muse Ember 1.1 in OpenCode.
+for Fable 5.1 in Claude Code, 2026-11-25 for Astra/Sol 6.2 in Codex,
+2026-12-13 for Muse Ember 1.1 in OpenCode, and 2026-12-18 for DeepSeek V4.1
+Flash 1214 in OpenCode.
 The GPT-6 and GPT-6.1 profiles use officially
 published non-batch OpenAI Flex prices. GPT-6.2 uses Standard prices, excluding
 the delayed background tier. Rates are frozen per model.
@@ -175,8 +176,9 @@ and [Haiku 5.5 OpenCode pricing](notes/2026-10-28-haiku55-opencode-pricing.md),
 and [Terra 6.1 pricing](notes/2026-10-29-terra61-pricing.md), plus
 [Beam 1.0 OpenCode pricing and partial accounting](notes/2026-10-30-beam10-opencode-pricing.md),
 and [Fable 5.1 native accounting and pricing](notes/2026-11-08-fable51-pricing.md),
-plus [Astra/Sol 6.2 exact accounting and Standard pricing](notes/2026-11-25-gpt62-pricing.md)
-and [Muse Ember 1.1 native accounting and regular API pricing](notes/2026-12-14-ember11-opencode-pricing.md).
+plus [Astra/Sol 6.2 exact accounting and Standard pricing](notes/2026-11-25-gpt62-pricing.md),
+[Muse Ember 1.1 native accounting and regular API pricing](notes/2026-12-14-ember11-opencode-pricing.md),
+and [DeepSeek V4.1 Flash 1214 native accounting and endpoint selection](../batches/20261216-135024/generation/pricing/pricing.md).
 Haiku 5.5 uses retained per-run token totals grouped by each request's context tier;
 OpenCode provides per-request output directly, while Claude Code mixed-tier
 output splits are derived from native output and list-price totals.
@@ -184,7 +186,7 @@ Cache creation uses ordinary input rates for all Claude profiles. Other profiles
 do not model long-context surcharges. Terra 6.1 and Astra/Sol 6.2 in Codex and the Sol and Luna OpenCode campaigns
 verify that all native requests are below their long-context thresholds;
 DeepSeek, Beam and Muse Ember have flat context pricing. Three model-terminated
-DeepSeek sessions, one Beam session and one genuine Ember task-budget timeout have
+October Flash sessions, one Beam session and one genuine Ember task-budget timeout have
 only partial usage counters and are excluded from full-task cost statistics,
 while retaining their scientific outcomes and scores. Temporary free Go promotions
 are access conditions, not the regular API-equivalent comparison price.
@@ -267,7 +269,15 @@ canonical format unless the publication toolchain requires another.
 ## Individual implementation reviews
 
 Published run reviews live in `notes/individual/` and are embedded by the website.
-All 44 current cell winners have reviews; 108 notes are retained, including superseded winners.
+All 44 current cell winners have reviews; 109 notes are retained, including superseded winners.
+
+DeepSeek V4.1 Flash 1214 High in OpenCode wins
+[hybrid SpMV](notes/individual/spmv_deepseek-v4.1-flash-1214-oc-high_hybrid_r4.md).
+The [comparison snapshot](notes/2026-12-18-flash1214-opencode-winner-context.json)
+binds the four leading implementations to their sample vectors and source revisions.
+All 9,680 prior programs retain their recorded outcomes; 133 scores change under
+joint thresholds. Rebuild the comparison at this release with full Git history
+using `ruby analysis/src/flash1214_release_context.rb`.
 
 Astra and Sol 6.2 Medium introduce nine new cell winners. Their
 [comparison snapshot](notes/2026-11-25-gpt62-medium-winner-context.json) pins the

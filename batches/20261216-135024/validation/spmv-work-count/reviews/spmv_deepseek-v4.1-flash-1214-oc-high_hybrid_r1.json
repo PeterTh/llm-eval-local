@@ -1,0 +1,194 @@
+{
+  "id": "spmv_deepseek-v4.1-flash-1214-oc-high_hybrid_r1",
+  "finding": "no_work_count_omission_identified",
+  "summary": "The timed host path calls GOMP_parallel with the CUDA-stream worker. Each OpenMP worker computes a disjoint row slice and loops over the requested iteration count, making a CUDA stub launch for each iteration. The device kernel is thread-per-row (not warp-per-row): each thread traverses its row CSR interval, accumulates products and stores output. No repeated-work shortcut is evident; runtime behavior remains untested.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          119,
+          143
+        ],
+        [
+          153,
+          184
+        ]
+      ],
+      "claim": "CUDA kernel computes one row per thread, traverses [start,end), accumulates val[j]*vec[col], and stores out[i]; the worker partitions localRows into disjoint slices and wraps launches in the iterations loop.",
+      "sha256": "c92aa02d6896231cd51652e2e66516cf52fa1bccf73d01ed081a5f7a54dc77e7",
+      "git_blob": "628196012eb612a5fc7148289badb58ece813148"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          308,
+          369
+        ],
+        [
+          406,
+          420
+        ]
+      ],
+      "claim": "Rows and corresponding nonzero spans are partitioned/scattered among MPI ranks, delimiters rebased, and timed call passes iterations to the CUDA stream driver.",
+      "sha256": "c92aa02d6896231cd51652e2e66516cf52fa1bccf73d01ed081a5f7a54dc77e7",
+      "git_blob": "628196012eb612a5fc7148289badb58ece813148"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          434,
+          465
+        ]
+      ],
+      "claim": "Rank outputs are gathered after timing for output/optional validation.",
+      "sha256": "c92aa02d6896231cd51652e2e66516cf52fa1bccf73d01ed081a5f7a54dc77e7",
+      "git_blob": "628196012eb612a5fc7148289badb58ece813148"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          272,
+          273
+        ],
+        [
+          417,
+          423
+        ]
+      ],
+      "claim": "Operator check: -i sets the iteration count used at the timed entry.",
+      "sha256": "c92aa02d6896231cd51652e2e66516cf52fa1bccf73d01ed081a5f7a54dc77e7",
+      "git_blob": "628196012eb612a5fc7148289badb58ece813148"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "Immediately after starting the timer, main passes the CUDA stream worker to GOMP_parallel; this is the timed dispatch, followed by barriers and stop time.",
+      "complete_dump_sha256": "226dd7bd78d355c6786b330617c1f17e559d04eb2344f1551e1e4e18112ed611",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/flash1214-spmv-review-20261218-914684-l9z8gc/executables/spmv_deepseek-v4.1-flash-1214-oc-high_hybrid_r1/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 1630,
+          "last_line": 1656,
+          "text": "    c8ed:\tcall   b090 <std::chrono::_V2::system_clock::now()@plt>\n    c8f2:\txor    %edx,%edx\n    c8f4:\tvmovq  -0x2b8(%rbp),%xmm6\n    c8fc:\txor    %ecx,%ecx\n    c8fe:\tmov    %rax,%r12\n    c901:\tmov    -0x304(%rbp),%eax\n    c907:\tvmovq  -0x2c8(%rbp),%xmm7\n    c90f:\tlea    0x191a(%rip),%rdi        # e230 <spmvGpuStreams(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int, int, int) [clone ._omp_fn.0]>\n    c916:\tvpinsrq $0x1,-0x2b0(%rbp),%xmm6,%xmm1\n    c920:\tvpinsrq $0x1,-0x2c0(%rbp),%xmm7,%xmm0\n    c92a:\tmov    %r13d,-0x40(%rbp)\n    c92e:\tmov    -0x318(%rbp),%rsi\n    c935:\tlea    -0x1(%rbx,%rax,1),%eax\n    c939:\tdiv    %ebx\n    c93b:\tmov    %ebx,%edx\n    c93d:\tvinserti128 $0x1,%xmm1,%ymm0,%ymm0\n    c943:\tvmovdqa %ymm0,-0x70(%rbp)\n    c948:\tmov    %eax,-0x3c(%rbp)\n    c94b:\tmov    -0x2a8(%rbp),%rax\n    c952:\tmov    %rax,-0x50(%rbp)\n    c956:\tmov    -0x388(%rbp),%rax\n    c95d:\tmov    %rax,-0x48(%rbp)\n    c961:\tvzeroupper\n    c964:\tcall   b8d0 <GOMP_parallel@plt>\n    c969:\tlea    0xaa110(%rip),%rdi        # b6a80 <ompi_mpi_comm_world@@Base>\n    c970:\tcall   b3a0 <MPI_Barrier@plt>\n    c975:\tcall   b090 <std::chrono::_V2::system_clock::now()@plt>\n"
+        }
+      ]
+    },
+    {
+      "file": "host-assembly.txt",
+      "claim": "Worker derives row slice from omp thread id/count, bounds-checks the slice, uses the iteration counter in %ebx against %ebp, calls the CUDA stub, and branches back to the launch loop at e35b -> e306.",
+      "complete_dump_sha256": "226dd7bd78d355c6786b330617c1f17e559d04eb2344f1551e1e4e18112ed611",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/flash1214-spmv-review-20261218-914684-l9z8gc/executables/spmv_deepseek-v4.1-flash-1214-oc-high_hybrid_r1/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 3158,
+          "last_line": 3195,
+          "text": "000000000000e230 <spmvGpuStreams(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int, int, int) [clone ._omp_fn.0]>:\n    e230:\tendbr64\n    e234:\tpush   %r15\n    e236:\tpush   %r14\n    e238:\tpush   %r13\n    e23a:\tpush   %r12\n    e23c:\tpush   %rbp\n    e23d:\tpush   %rbx\n    e23e:\tsub    $0x58,%rsp\n    e242:\tmov    0x34(%rdi),%r12d\n    e246:\tmov    0x28(%rdi),%r13d\n    e24a:\tmov    %fs:0x28,%rax\n    e253:\tmov    %rax,0x48(%rsp)\n    e258:\txor    %eax,%eax\n    e25a:\tmov    0x20(%rdi),%rax\n    e25e:\tmov    0x2c(%rdi),%ebp\n    e261:\tmov    0x8(%rdi),%r14\n    e265:\tmov    (%rdi),%r15\n    e268:\tmov    %rax,0x10(%rsp)\n    e26d:\tmov    0x18(%rdi),%rax\n    e271:\tmov    %rax,(%rsp)\n    e275:\tmov    0x10(%rdi),%rax\n    e279:\tmov    0x30(%rdi),%edi\n    e27c:\tmov    %rax,0x18(%rsp)\n    e281:\tcall   522d0 <cudaSetDevice>\n    e286:\tcall   b980 <omp_get_thread_num@plt>\n    e28b:\tlea    0x28(%rsp),%rdi\n    e290:\timul   %r12d,%eax\n    e294:\tmovq   $0x0,0x28(%rsp)\n    e29d:\tadd    %eax,%r12d\n    e2a0:\tmov    %eax,%ebx\n    e2a2:\tcmp    %r13d,%r12d\n    e2a5:\tcmova  %r13d,%r12d\n    e2a9:\tcall   52b70 <cudaStreamCreate>\n    e2ae:\tcmp    %r12d,%ebx\n    e2b1:\tjae    e360 <spmvGpuStreams(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int, int, int) [clone ._omp_fn.0]+0x130>\n    e2b7:\ttest   %ebp,%ebp\n    e2b9:\tje     e360 <spmvGpuStreams(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int, int, int) [clone ._omp_fn.0]+0x130>\n"
+        },
+        {
+          "first_line": 3209,
+          "last_line": 3239,
+          "text": "    e2fc:\tjmp    e306 <spmvGpuStreams(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int, int, int) [clone ._omp_fn.0]+0xd6>\n    e2fe:\txchg   %ax,%ax\n    e300:\tinc    %ebx\n    e302:\tcmp    %ebp,%ebx\n    e304:\tjae    e360 <spmvGpuStreams(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int, int, int) [clone ._omp_fn.0]+0x130>\n    e306:\tmov    %r13,0x40(%rsp)\n    e30b:\tmov    %r12d,0x3c(%rsp)\n    e310:\tmov    0x28(%rsp),%r9\n    e315:\tmov    0x3c(%rsp),%rdi\n    e31a:\txor    %r8d,%r8d\n    e31d:\tmovabs $0x100000100,%rdx\n    e327:\tmov    $0x1,%ecx\n    e32c:\tmov    0x44(%rsp),%esi\n    e330:\tcall   226c0 <__cudaPushCallConfiguration>\n    e335:\ttest   %eax,%eax\n    e337:\tjne    e300 <spmvGpuStreams(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int, int, int) [clone ._omp_fn.0]+0xd0>\n    e339:\tmov    0x10(%rsp),%r9\n    e33e:\tmov    0xc(%rsp),%r8d\n    e343:\tmov    %r14,%rsi\n    e346:\tmov    %r15,%rdi\n    e349:\tmov    (%rsp),%rcx\n    e34d:\tmov    0x18(%rsp),%rdx\n    e352:\tinc    %ebx\n    e354:\tcall   e0e0 <__device_stub__Z10spmvKernelPKdPKjS2_S0_jPd(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)>\n    e359:\tcmp    %ebp,%ebx\n    e35b:\tjb     e306 <spmvGpuStreams(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int, int, int) [clone ._omp_fn.0]+0xd6>\n    e35d:\tnopl   (%rax)\n    e360:\tmov    0x28(%rsp),%rdi\n    e365:\tcall   77c80 <cudaStreamSynchronize>\n    e36a:\tmov    0x28(%rsp),%rdi\n    e36f:\tcall   53d80 <cudaStreamDestroy>\n"
+        }
+      ]
+    },
+    {
+      "file": "device-sass.txt",
+      "claim": "Kernel entry maps CUDA threads to rows (source confirms thread-per-row), checks row bounds, executes DFMA arithmetic and loop backedge at line 95, then stores output at line 675.",
+      "complete_dump_sha256": "0f8ff6113645b79dd84886800b0e7964a5138a444e682eb16edc23c63a7d24bd",
+      "inspection_command": [
+        "cuobjdump",
+        "--dump-sass",
+        "/tmp/flash1214-spmv-review-20261218-914684-l9z8gc/executables/spmv_deepseek-v4.1-flash-1214-oc-high_hybrid_r1/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 19,
+          "last_line": 35,
+          "text": "\t\tFunction : _Z10spmvKernelPKdPKjS2_S0_jPd\n\t.headerflags\t@\"EF_CUDA_TEXMODE_UNIFIED EF_CUDA_64BIT_ADDRESS EF_CUDA_SM86 EF_CUDA_VIRTUAL_SM(EF_CUDA_SM86)\"\n        /*0000*/                   MOV R1, c[0x0][0x28] ;                                 /* 0x00000a0000017a02 */\n                                                                                          /* 0x000fe40000000f00 */\n        /*0010*/                   S2R R0, SR_CTAID.X ;                                   /* 0x0000000000007919 */\n                                                                                          /* 0x000e280000002500 */\n        /*0020*/                   S2R R3, SR_TID.X ;                                     /* 0x0000000000037919 */\n                                                                                          /* 0x000e240000002100 */\n        /*0030*/                   IMAD R0, R0, c[0x0][0x0], R3 ;                         /* 0x0000000000007a24 */\n                                                                                          /* 0x001fca00078e0203 */\n        /*0040*/                   ISETP.GE.U32.AND P0, PT, R0, c[0x0][0x180], PT ;       /* 0x0000600000007a0c */\n                                                                                          /* 0x000fda0003f06070 */\n        /*0050*/               @P0 EXIT ;                                                 /* 0x000000000000094d */\n                                                                                          /* 0x000fea0003800000 */\n        /*0060*/                   MOV R3, 0x4 ;                                          /* 0x0000000400037802 */\n                                                                                          /* 0x000fe20000000f00 */\n        /*0070*/                   ULDC.64 UR4, c[0x0][0x118] ;                           /* 0x0000460000047ab9 */\n"
+        },
+        {
+          "first_line": 53,
+          "last_line": 69,
+          "text": "        /*0100*/              @!P0 BRA 0x1440 ;                                           /* 0x0000133000008947 */\n                                                                                          /* 0x000fea0003800000 */\n        /*0110*/                   IADD3 R4, R2, -R5.reuse, RZ ;                          /* 0x8000000502047210 */\n                                                                                          /* 0x080fe20007ffe0ff */\n        /*0120*/                   BSSY B1, 0x270 ;                                       /* 0x0000014000017945 */\n                                                                                          /* 0x000fe20003800000 */\n        /*0130*/                   LOP3.LUT R7, RZ, R5, RZ, 0x33, !PT ;                   /* 0x00000005ff077212 */\n                                                                                          /* 0x000fe200078e33ff */\n        /*0140*/                   CS2R R14, SRZ ;                                        /* 0x00000000000e7805 */\n                                                                                          /* 0x000fe2000001ff00 */\n        /*0150*/                   LOP3.LUT P1, R4, R4, 0x3, RZ, 0xc0, !PT ;              /* 0x0000000304047812 */\n                                                                                          /* 0x000fe4000782c0ff */\n        /*0160*/                   IADD3 R7, R2, R7, RZ ;                                 /* 0x0000000702077210 */\n                                                                                          /* 0x000fc80007ffe0ff */\n        /*0170*/                   ISETP.GE.U32.AND P0, PT, R7, 0x3, PT ;                 /* 0x000000030700780c */\n                                                                                          /* 0x000fce0003f06070 */\n        /*0180*/              @!P1 BRA 0x260 ;                                            /* 0x000000d000009947 */\n"
+        },
+        {
+          "first_line": 87,
+          "last_line": 99,
+          "text": "        /*0210*/                   IADD3 R4, R4, -0x1, RZ ;                               /* 0xffffffff04047810 */\n                                                                                          /* 0x000fc80007ffe0ff */\n        /*0220*/                   ISETP.NE.AND P1, PT, R4, RZ, PT ;                      /* 0x000000ff0400720c */\n                                                                                          /* 0x000fe40003f25270 */\n        /*0230*/                   IADD3 R5, R5, 0x1, RZ ;                                /* 0x0000000105057810 */\n                                                                                          /* 0x000fe20007ffe0ff */\n        /*0240*/                   DFMA R14, R8, R10, R14 ;                               /* 0x0000000a080e722b */\n                                                                                          /* 0x00a054000000000e */\n        /*0250*/               @P1 BRA 0x1a0 ;                                            /* 0xffffff4000001947 */\n                                                                                          /* 0x000fea000383ffff */\n        /*0260*/                   BSYNC B1 ;                                             /* 0x0000000000017941 */\n                                                                                          /* 0x000fea0003800000 */\n        /*0270*/              @!P0 BRA 0x1440 ;                                           /* 0x000011c000008947 */\n"
+        },
+        {
+          "first_line": 663,
+          "last_line": 677,
+          "text": "        /*1410*/                   DFMA R2, R6, R10, R2 ;                                 /* 0x0000000a0602722b */\n                                                                                          /* 0x008f4c0000000002 */\n        /*1420*/                   DFMA R2, R16, R12, R2 ;                                /* 0x0000000c1002722b */\n                                                                                          /* 0x020f0c0000000002 */\n        /*1430*/                   DFMA R14, R18, R8, R2 ;                                /* 0x00000008120e722b */\n                                                                                          /* 0x01004c0000000002 */\n        /*1440*/                   BSYNC B0 ;                                             /* 0x0000000000007941 */\n                                                                                          /* 0x000fea0003800000 */\n        /*1450*/                   LEA R2, P0, R0, c[0x0][0x188], 0x3 ;                   /* 0x0000620000027a11 */\n                                                                                          /* 0x001fc800078018ff */\n        /*1460*/                   LEA.HI.X R3, R0, c[0x0][0x18c], RZ, 0x3, P0 ;          /* 0x0000630000037a11 */\n                                                                                          /* 0x000fca00000f1cff */\n        /*1470*/                   STG.E.64 [R2.64], R14 ;                                /* 0x0000000e02007986 */\n                                                                                          /* 0x002fe2000c101b04 */\n        /*1480*/                   EXIT ;                                                 /* 0x000000000000794d */\n"
+        },
+        {
+          "first_line": 447,
+          "last_line": 453,
+          "text": "        /*0d50*/                   DFMA R10, R10, R30, R12 ;                              /* 0x0000001e0a0a722b */\n                                                                                          /* 0x010e0c000000000c */\n        /*0d60*/                   DFMA R10, R14, R16, R10 ;                              /* 0x000000100e0a722b */\n                                                                                          /* 0x001e0c000000000a */\n        /*0d70*/                   DFMA R14, R8, R6, R10 ;                                /* 0x00000006080e722b */\n                                                                                          /* 0x001062000000000a */\n        /*0d80*/              @!P1 BRA 0x560 ;                                            /* 0xfffff7d000009947 */\n"
+        }
+      ]
+    }
+  ],
+  "source": {
+    "source_path": "20261216-135024/spmv_deepseek-v4.1-flash-1214-oc-high_hybrid_r1",
+    "source_commit": "6215da45fd8c9e4d4860f5d395d056b80e63041b",
+    "staged_source_sha256": "0e4dd114158a46734d981eb0cb3004d1bdce4a062f18daa99fb26f148ad7f1fd"
+  },
+  "binary_sha256": "fae282585c65682a692cffe47384d3308ebef351156ab375fd203ab3afb60901",
+  "binding_sha256": "316d65eb3641aebe36ead9a6aadc2d6a5f36f5dff5bae72d6fc4bddca4044430",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "e3adae1ae8bd25d104c4e546a82eacc8e23854a4cd39cde5f4defb2ca73461d7",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-18T10:04:27Z",
+    "passed": true,
+    "sampled_ids": [
+      "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r1",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_hybrid_r1",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_mpi_r1",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_omp_r1"
+    ],
+    "work_count_disagreement": false,
+    "method": "Source, dispatch and emitted-work spot check of each pilot against its actual timed path. Returned initial citations to distinguish validation-only calls from timed paths. Preserved v1 and v2. Augmented v2 with command-line and loop citations and corrected the clock ordinal; no change of finding or program.",
+    "checked_examples": {
+      "cuda": "Source20-38,205-206,278-291; host1345-1372 dispatch in timing loop; SASS35-51,95,159-171 and283: CSR load, arithmetic, backedge, store.",
+      "hybrid": "Source126-184,272-273,308-369,417-423; host1630-1656 identifies e230 as timed GOMP worker, 3158-3239 includes per-slice loop, device stub, counter, branch at e35b and stream wait. SASS93-95,453,675: product, backward branches, store.",
+      "mpi": "Source123-135,204-205,242-273,305-313; timed main after first clock at 2016, inlined multiply/add and row store 2049-2057, nested backedges 2055,2060,2065; reference call at 2008 not counted.",
+      "omp": "Source96-104,176-177,229-242; host586-600 timed main._omp_fn.0, 999-1016 barrier and iteration test and row bounds, 1048-1068 nonzeros, products, store and branch back to 2070; separate validation worker excluded."
+    },
+    "full_review_authorized": true,
+    "maximum_parallel_luna_reviewers": 3,
+    "remaining_scope": "Sixteen additional SpMV implementations in the DeepSeek 1214 batch (r2-r5 for each backend).",
+    "escalation_policy": "Only uncertainty, disagreement or potential failures to Sol-6.1; no blanket stronger-model review.",
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "/root/flash1214_spmv_pilot",
+  "review_started_at": "2026-12-18T10:01:56Z",
+  "review_finished_at": "2026-12-18T10:02:35Z",
+  "review_input_sha256": "ecafd4f580fdce4f6a4c8e395d20ccef72b10922ecba3e8da439fc78cac167f6",
+  "pack_sha256": "3d3eb3d0a4d593e5d71aa826dbb0b297ceb0bff2bc5dc473608abdd06f890956",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

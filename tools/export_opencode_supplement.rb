@@ -5,6 +5,7 @@
 # validation, timing corrections and measurements; no generated programs run here.
 require_relative "artifact_common"
 require_relative "generation_method_amendments"
+require_relative "opencode_catalog"
 require "open3"
 require_relative "../method/external-validation/tools/timing_audit/lib/external_validation_exclusions"
 
@@ -43,6 +44,10 @@ module OpenCodeSupplement
       "original" => "a58bc9dd2ca63ddbb71223d63b0769c93fbe7e81",
       "supplemental_audits" => %w[cholesky-representation-sol61].freeze,
       "decision_overlays" => %w[cholesky-representation-sol61].freeze
+    }.freeze,
+    "20261216-135024" => {
+      "suffix" => "deepseek41-flash-1214-opencode-high", "audit_id" => "20261218-deepseek41-flash-1214-opencode-high",
+      "original" => "6215da45fd8c9e4d4860f5d395d056b80e63041b"
     }.freeze
   }.freeze
   POLICY = "luna_first_uncertainty_or_disagreement_v1"
@@ -434,7 +439,11 @@ module OpenCodeSupplement
         copy.call(source, "generation/timeouts/#{id}/#{name}.json")
       end
     end
-    verifier.verify_generation_observations!({ "id" => batch_id, "evidence_root" => relative_base, "generation_harness" => "opencode" }, observations, rows)
+    verifier.verify_generation_observations!({ "id" => batch_id, "evidence_root" => relative_base, "generation_harness" => "opencode" },
+      observations, rows, go_contract: manifest['go_catalog_contract'])
+    if manifest['go_catalog_contract']
+      json.call('generation/model-admissions.json', OpenCodeCatalog.export(campaign, manifest, observations))
+    end
     shared = observations.map { |row| row.slice("resolved_model", "tools") }.uniq
     raise "Multiple effective OpenCode configurations" unless shared.size == 1
     json.call("generation/common-configuration.json", shared.first)
@@ -469,7 +478,7 @@ module OpenCodeSupplement
       context_records = LocalEvalArtifact.read_jsonl(context_path)
     end
     verifier.verify_opencode_context!({ "id" => batch_id, "source_commit" => original }, observations, context, context_records: context_records)
-    selected.call(pricing, "generation/pricing", %w[pricing-reference.json context-usage.jsonl retain-pricing-context.rb retain-pricing-reference.rb retain-release-context.rb
+    selected.call(pricing, "generation/pricing", %w[pricing-reference.json pricing.md context-usage.jsonl retain-pricing-context.rb retain-pricing-reference.rb retain-release-context.rb
       pricing-refresh.json deepseek-refresh-current-pricing-20261024.rb current-context-review.json deepseek-bind-current-context-20261024.rb])
     copy.call(File.join(pricing, context_summary), "generation/pricing/request-context-summary.json")
     if context_summary != "request-context-summary.json"

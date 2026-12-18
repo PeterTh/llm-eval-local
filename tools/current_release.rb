@@ -224,7 +224,7 @@ class CurrentRelease
     if @shared
       Dir.glob(path("#{@shared.base}/**/*")).sort.select { |p| File.file?(p) && File.basename(p) != "checksums.sha256" }.each { |p| inputs[relative_path(@root, p)] = sha256(p) }
     end
-    %w[release/catalog.json tools/current_release.rb tools/batch_verification.rb tools/shared_corrections.rb tools/observation_replacements.rb tools/codex_usage_records.rb method/timing-audit/scoring_threshold_review.rb method/codex-usage/codex_usage.rb method/codex-usage/codex_tree_usage.rb data/scoring/scored_results.csv data/scoring/local_scoring_threshold_review.yaml].each { |p| inputs[p] = sha256(path(p)) }
+    %w[release/catalog.json tools/current_release.rb tools/batch_verification.rb tools/opencode_catalog.rb tools/shared_corrections.rb tools/observation_replacements.rb tools/codex_usage_records.rb method/timing-audit/scoring_threshold_review.rb method/codex-usage/codex_usage.rb method/codex-usage/codex_tree_usage.rb data/scoring/scored_results.csv data/scoring/local_scoring_threshold_review.yaml].each { |p| inputs[p] = sha256(path(p)) }
     metadata = {
       "schema_version" => 1, "generated_at" => @catalog.fetch("generated_at"), "counts" => actual,
       "scored_csv_sha256" => Digest::SHA256.hexdigest(scored), "thresholds_sha256" => Digest::SHA256.hexdigest(thresholds),

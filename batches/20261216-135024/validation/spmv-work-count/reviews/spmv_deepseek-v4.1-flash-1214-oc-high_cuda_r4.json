@@ -1,0 +1,155 @@
+{
+  "id": "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r4",
+  "finding": "no_work_count_omission_identified",
+  "summary": "At CUDA parameters -n 10000 -s 40 -i 50000, average row length is 250. The main timed loop increments/compares its iteration counter around spmvCuda and exits to synchronization/timing after the requested count; no warmup path. The helper dispatches the one-warp-per-row kernel. Its ceil-divided grid, row guard and lane-strided CSR loop cover every row and all nnz, then reduce/store. Device SASS has a real backward loop branch, DFMA and output store.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          118,
+          149
+        ],
+        [
+          158,
+          168
+        ]
+      ],
+      "claim": "One warp maps to each row, guards row>=dim, reads rowStart/end, lanes cover the interval in warpSize steps, multiply and reduce, then lane 0 stores. Grid is ceil(dim/warpsPerBlock).",
+      "sha256": "896b35b0ef444f6bdde644ed540bc0cb9d34e3a51c77407367db24fd603005f2",
+      "git_blob": "d8cb1bc9667210de28717aa1d157727c89c9ea22"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          205,
+          260
+        ],
+        [
+          325,
+          349
+        ]
+      ],
+      "claim": "-i parses to iterations and timed loop dispatches spmvCuda per iteration; source has no separate warmup.",
+      "sha256": "896b35b0ef444f6bdde644ed540bc0cb9d34e3a51c77407367db24fd603005f2",
+      "git_blob": "d8cb1bc9667210de28717aa1d157727c89c9ea22"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          55,
+          79
+        ],
+        [
+          270,
+          291
+        ]
+      ],
+      "claim": "Final delimiter equals nItems, delimiting all requested CSR nonzeros.",
+      "sha256": "896b35b0ef444f6bdde644ed540bc0cb9d34e3a51c77407367db24fd603005f2",
+      "git_blob": "d8cb1bc9667210de28717aa1d157727c89c9ea22"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "Main calls spmvCuda, increments r13d, compares with requested count and jne back to the loop body; equality falls through to stream synchronization and timing. Helper computes grid and dispatches spmvCudaKernel; dim is positive.",
+      "complete_dump_sha256": "a025a9a06d5815d048e600f5aaf7822fd2599f7dd4a75c62630f53ae53b483a7",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/flash1214-spmv-review-20261218-914684-l9z8gc/executables/spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r4/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 1446,
+          "last_line": 1469,
+          "text": "    b626:\tcall   a090 <std::chrono::_V2::system_clock::now()@plt>\n    b62b:\tmov    %rax,%r12\n    b62e:\tjmp    b667 <main+0xb07>\n    b630:\tpush   %rcx\n    b631:\tmov    -0x100(%rbp),%r9\n    b638:\tpush   %rdi\n    b639:\tmov    %ebx,%r8d\n    b63c:\tmov    -0x108(%rbp),%rcx\n    b643:\tmov    -0x110(%rbp),%rdx\n    b64a:\tmov    -0x118(%rbp),%rsi\n    b651:\tmov    -0x120(%rbp),%rdi\n    b658:\tcall   c1e0 <spmvCuda(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, CUstream_st*)>\n    b65d:\tpop    %rax\n    b65e:\tpop    %rdx\n    b65f:\tmov    %r13d,%eax\n    b662:\tinc    %eax\n    b664:\tmov    %eax,%r13d\n    b667:\tmov    -0x140(%rbp),%edx\n    b66d:\tmov    -0xf8(%rbp),%rdi\n    b674:\tcmp    %edx,%r13d\n    b677:\tjne    b630 <main+0xad0>\n    b679:\tcall   75ad0 <cudaStreamSynchronize>\n    b67e:\tmov    %eax,%r13d\n    b681:\tcall   a090 <std::chrono::_V2::system_clock::now()@plt>\n"
+        },
+        {
+          "first_line": 2160,
+          "last_line": 2212,
+          "text": "    c1e0:\tendbr64\n    c1e4:\tpush   %r15\n    c1e6:\tpush   %r14\n    c1e8:\tpush   %r13\n    c1ea:\tpush   %r12\n    c1ec:\tpush   %rbp\n    c1ed:\tpush   %rbx\n    c1ee:\tmov    %r9,%rbp\n    c1f1:\tsub    $0x28,%rsp\n    c1f5:\tmov    0x60(%rsp),%r9\n    c1fa:\ttest   %r8d,%r8d\n    c1fd:\tjne    c210 <spmvCuda(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, CUstream_st*)+0x30>\n    c1ff:\tadd    $0x28,%rsp\n    c203:\tpop    %rbx\n    c204:\tpop    %rbp\n    c205:\tpop    %r12\n    c207:\tpop    %r13\n    c209:\tpop    %r14\n    c20b:\tpop    %r15\n    c20d:\tret\n    c20e:\txchg   %ax,%ax\n    c210:\tlea    0x7(%r8),%eax\n    c214:\tmov    %rdi,%r12\n    c217:\tmov    %rsi,%r13\n    c21a:\tmov    %rdx,%r14\n    c21d:\tshr    $0x3,%eax\n    c220:\tmov    %rcx,%r15\n    c223:\tmov    %r8d,%ebx\n    c226:\tmovabs $0x100000100,%rdx\n    c230:\tmov    %eax,0x14(%rsp)\n    c234:\tmovabs $0x100000001,%rax\n    c23e:\txor    %r8d,%r8d\n    c241:\tmov    $0x1,%ecx\n    c246:\tmov    %rax,0x18(%rsp)\n    c24b:\tmov    0x14(%rsp),%rdi\n    c250:\tmov    0x1c(%rsp),%esi\n    c254:\tcall   20510 <__cudaPushCallConfiguration>\n    c259:\ttest   %eax,%eax\n    c25b:\tjne    c1ff <spmvCuda(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, CUstream_st*)+0x1f>\n    c25d:\tadd    $0x28,%rsp\n    c261:\tmov    %rbp,%r9\n    c264:\tmov    %ebx,%r8d\n    c267:\tmov    %r15,%rcx\n    c26a:\tpop    %rbx\n    c26b:\tmov    %r14,%rdx\n    c26e:\tpop    %rbp\n    c26f:\tmov    %r13,%rsi\n    c272:\tmov    %r12,%rdi\n    c275:\tpop    %r12\n    c277:\tpop    %r13\n    c279:\tpop    %r14\n    c27b:\tpop    %r15\n    c27d:\tjmp    c090 <__device_stub__Z14spmvCudaKernelPKdPKjS2_S0_jPd(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)>\n"
+        }
+      ]
+    },
+    {
+      "file": "device-sass.txt",
+      "claim": "spmvCudaKernel has guarded CSR loads, DFMA accumulation, a backward BRA 0x290 to earlier product-loop instructions, and STG.E.64 output store.",
+      "complete_dump_sha256": "41ef75888d4378a3f34c4a3bf1c6ff00ccf7939c8404c5d17211ed69217776ff",
+      "inspection_command": [
+        "cuobjdump",
+        "--dump-sass",
+        "/tmp/flash1214-spmv-review-20261218-914684-l9z8gc/executables/spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r4/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 19,
+          "last_line": 25,
+          "text": "\t\tFunction : _Z14spmvCudaKernelPKdPKjS2_S0_jPd\n\t.headerflags\t@\"EF_CUDA_TEXMODE_UNIFIED EF_CUDA_64BIT_ADDRESS EF_CUDA_SM70 EF_CUDA_VIRTUAL_SM(EF_CUDA_SM70)\"\n        /*0000*/                   IMAD.MOV.U32 R1, RZ, RZ, c[0x0][0x28] ;             /* 0x00000a00ff017624 */\n                                                                                       /* 0x000fe400078e00ff */\n        /*0010*/              @!PT SHFL.IDX PT, RZ, RZ, RZ, RZ ;                       /* 0x000000fffffff389 */\n                                                                                       /* 0x000fe200000e00ff */\n        /*0020*/                   S2R R4, SR_TID.X ;                                  /* 0x0000000000047919 */\n"
+        },
+        {
+          "first_line": 91,
+          "last_line": 99,
+          "text": "        /*0230*/                   BSSY B1, 0x4d0 ;                                    /* 0x0000029000017945 */\n                                                                                       /* 0x000fe20003800000 */\n        /*0240*/                   PLOP3.LUT P0, PT, P2, PT, PT, 0x8, 0x0 ;            /* 0x000000000000781c */\n                                                                                       /* 0x000fe2000170e170 */\n        /*0250*/               @P2 DFMA R6, R10, R12, R6 ;                             /* 0x0000000c0a06222b */\n                                                                                       /* 0x0080500000000006 */\n        /*0260*/               @P1 BRA 0x4c0 ;                                         /* 0x0000025000001947 */\n                                                                                       /* 0x000fea0003800000 */\n        /*0270*/                   PLOP3.LUT P0, PT, PT, PT, PT, 0x8, 0x0 ;            /* 0x000000000000781c */\n"
+        },
+        {
+          "first_line": 145,
+          "last_line": 171,
+          "text": "        /*03e0*/                   IMAD.WIDE.U32 R16, R16, R18, c[0x0][0x160] ;        /* 0x0000580010107625 */\n                                                                                       /* 0x000fc800078e0012 */\n        /*03f0*/                   IMAD.WIDE.U32 R20, R21, R18.reuse, c[0x0][0x178] ;  /* 0x00005e0015147625 */\n                                                                                       /* 0x090fe200078e0012 */\n        /*0400*/                   LDG.E.64.CONSTANT.SYS R10, [R10] ;                  /* 0x000000000a0a7381 */\n                                                                                       /* 0x000ee600001e6b00 */\n        /*0410*/                   IMAD.WIDE.U32 R18, R19, R18, c[0x0][0x178] ;        /* 0x00005e0013127625 */\n                                                                                       /* 0x020fe200078e0012 */\n        /*0420*/                   LDG.E.64.CONSTANT.SYS R16, [R16] ;                  /* 0x0000000010107381 */\n                                                                                       /* 0x000f2800001e6b00 */\n        /*0430*/                   LDG.E.64.CONSTANT.SYS R20, [R20] ;                  /* 0x0000000014147381 */\n                                                                                       /* 0x000f2800001e6b00 */\n        /*0440*/                   LDG.E.64.CONSTANT.SYS R18, [R18] ;                  /* 0x0000000012127381 */\n                                                                                       /* 0x000f6200001e6b00 */\n        /*0450*/                   IADD3 R25, R25, 0x80, RZ ;                          /* 0x0000008019197810 */\n                                                                                       /* 0x000fc80007ffe0ff */\n        /*0460*/                   ISETP.GE.U32.AND P1, PT, R25, R5, PT ;              /* 0x000000051900720c */\n                                                                                       /* 0x000fe20003f26070 */\n        /*0470*/                   DFMA R12, R12, R14, R6 ;                            /* 0x0000000e0c0c722b */\n                                                                                       /* 0x006ed00000000006 */\n        /*0480*/                   DFMA R12, R8, R10, R12 ;                            /* 0x0000000a080c722b */\n                                                                                       /* 0x008f10000000000c */\n        /*0490*/                   DFMA R12, R16, R20, R12 ;                           /* 0x00000014100c722b */\n                                                                                       /* 0x010f50000000000c */\n        /*04a0*/                   DFMA R6, R22, R18, R12 ;                            /* 0x000000121606722b */\n                                                                                       /* 0x020062000000000c */\n        /*04b0*/              @!P1 BRA 0x290 ;                                         /* 0xfffffdd000009947 */\n"
+        },
+        {
+          "first_line": 279,
+          "last_line": 286,
+          "text": "        /*0810*/                   LEA R2, P0, R0, c[0x0][0x188], 0x3 ;                /* 0x0000620000027a11 */\n                                                                                       /* 0x000fe200078018ff */\n        /*0820*/                   DADD R6, R12, R6 ;                                  /* 0x000000000c067229 */\n                                                                                       /* 0x006e460000000006 */\n        /*0830*/                   LEA.HI.X R3, R0, c[0x0][0x18c], RZ, 0x3, P0 ;       /* 0x0000630000037a11 */\n                                                                                       /* 0x000fd000000f1cff */\n        /*0840*/                   STG.E.64.SYS [R2], R6 ;                             /* 0x0000000602007386 */\n                                                                                       /* 0x002fe2000010eb00 */\n"
+        }
+      ]
+    }
+  ],
+  "notes": "The host helper cited here launches the only CUDA kernel in this variant; source establishes row coverage and lane-strided CSR traversal.",
+  "source": {
+    "source_path": "20261216-135024/spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r4",
+    "source_commit": "6215da45fd8c9e4d4860f5d395d056b80e63041b",
+    "staged_source_sha256": "54947204c7dc83680851f890a6224f41125622c61aa53b8dbe2cdabd1887a1aa"
+  },
+  "binary_sha256": "48e47fbfdc51cb404c42efe57d690be1e72e81514cc17482e9c719e1dff64888",
+  "binding_sha256": "defd5461dc3d779ba4a445cbab9fea0ab29f7ff1ed63d1bb844cee0b9cb32312",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "f706904c15584624b97106fbbac879f8107791d5aaa3860dd2ff17d7363e8acc",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-18T10:13:21Z",
+    "passed": true,
+    "work_count_disagreement": false,
+    "sampled_ids": [
+      "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r2",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r3",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r4",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r5"
+    ],
+    "method": "Bound to n=10000,s=40,i=50000; verified the selected specialization, timed host dispatch and device work for each of the four cases. Augmented citations in the v2 proposals to include selection, loop entry and SASS branch lines. No change in findings; original proposals retained.",
+    "checked_examples": {
+      "cuda_r2": "At 250 entries/row source 317-340 selects GROUP32. Event bounds 1367/1375 and host 1503-1520 show launch, increment, compare and backward branch. SASS1795,1931-39,2051 shows the GROUP32 product loop/store.",
+      "cuda_r3": "Source 312-336 selects warp-per-row at average 250. Host 1535-1571 counter/warp launch stub/backedge; SASS703,847-55,967 shows actual selected arithmetic, loop branch and output.",
+      "cuda_r4": "Host 1446-1469 increments r13d through eax and repeats to b630; helper jumps to the kernel stub at 2212. SASS163-171 and285 retain DFMA, backward branch and store.",
+      "cuda_r5": "Source 191-207 selects warp above 4 entries/row. Main 1356-84, dispatch 2450-2469 and2546, device 888-896/1016/1020 show repeated launches, CSR products and row stores."
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "/root/flash1214_spmv_cuda",
+  "review_started_at": "2026-12-18T10:08:06Z",
+  "review_finished_at": "2026-12-18T10:11:50Z",
+  "review_input_sha256": "21c1450e08063934bd38aef3525efbd755386c0d2122373a1b10e2694e108697",
+  "pack_sha256": "31c7a398119eb50a978f04368f037d6b7c844e79cfadafc4d93684d896f7e05a",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

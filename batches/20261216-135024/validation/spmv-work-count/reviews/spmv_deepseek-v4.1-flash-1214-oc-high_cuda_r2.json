@@ -1,0 +1,155 @@
+{
+  "id": "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r2",
+  "finding": "no_work_count_omission_identified",
+  "summary": "For the CUDA parameters -n 10000 -s 40 -i 50000, average nnz/row is 250, selecting GROUP=32. The source's timed loop launches once per requested iteration; compiled main has a counter-increment/compare/backedge around launchSpmv between event records, without a separate warmup. GROUP=32 covers all rows; each lane iterates its row's CSR interval in strides of 32, performs products, reduction, and output store. The selected SASS specialization has the corresponding product arithmetic, backward CSR loop branch, and store. No cached-result or omitted-work path identified.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          119,
+          149
+        ],
+        [
+          152,
+          180
+        ]
+      ],
+      "claim": "Kernel maps global threads to groups/rows; groups below dim load their row boundaries, each lane walks j=start+lane to end in GROUP strides, accumulates val[j]*vec[cols[j]], reduces, and lane 0 stores. Launch grid is ceil(dim*GROUP/256), and switch dispatches GROUP=32 when selected.",
+      "sha256": "5254c39ca284f6bcb020095a13494d1d8bf98a913fcfbeb00e101b79223a741f",
+      "git_blob": "6143e43442c2c9b778f30f27d9fe1b16ffc1052b"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          238,
+          260
+        ],
+        [
+          314,
+          342
+        ]
+      ],
+      "claim": "-i is parsed to iterations; average nnz chooses groupSize 32 at avg>=16. Timed event interval contains iter=0..iterations-1 and a launch each pass when numRows>0; no warmup.",
+      "sha256": "5254c39ca284f6bcb020095a13494d1d8bf98a913fcfbeb00e101b79223a741f",
+      "git_blob": "6143e43442c2c9b778f30f27d9fe1b16ffc1052b"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          60,
+          80
+        ],
+        [
+          262,
+          284
+        ]
+      ],
+      "claim": "CSR delimiters are written per row and final delimiter is nItems; nItems is the matrix nonzero count.",
+      "sha256": "5254c39ca284f6bcb020095a13494d1d8bf98a913fcfbeb00e101b79223a741f",
+      "git_blob": "6143e43442c2c9b778f30f27d9fe1b16ffc1052b"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "Event at line 1367 starts interval; main calls launchSpmv, increments r12d, compares it with the requested-count register, and jne back to loop body; when equal it jumps to stop-event recording at 1375. There is no warmup call before the timed loop.",
+      "complete_dump_sha256": "ea0412f9f9a8580aaa56c464505d5c99a4e8e5273bc1b0a5d495623db260a7b6",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/flash1214-spmv-review-20261218-914684-l9z8gc/executables/spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r2/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 1365,
+          "last_line": 1375,
+          "text": "    b433:\tmov    -0x100(%rbp),%rdi\n    b43a:\txor    %esi,%esi\n    b43c:\tcall   75cd0 <cudaEventRecord>\n    b441:\tmov    -0x144(%rbp),%ecx\n    b447:\ttest   %ecx,%ecx\n    b449:\tje     b453 <main+0x823>\n    b44b:\ttest   %ebx,%ebx\n    b44d:\tjne    b6f5 <main+0xac5>\n    b453:\tmov    -0xf8(%rbp),%rdi\n    b45a:\txor    %esi,%esi\n    b45c:\tcall   75cd0 <cudaEventRecord>\n"
+        },
+        {
+          "first_line": 1503,
+          "last_line": 1520,
+          "text": "    b6f5:\txor    %r12d,%r12d\n    b6f8:\tnopl   0x0(%rax,%rax,1)\n    b700:\tsub    $0x8,%rsp\n    b704:\tmov    -0x108(%rbp),%r9\n    b70b:\tmov    -0x110(%rbp),%rcx\n    b712:\tmov    %ebx,%r8d\n    b715:\tmov    -0x118(%rbp),%rdx\n    b71c:\tmov    -0x120(%rbp),%rsi\n    b723:\tpush   %r15\n    b725:\tmov    -0x128(%rbp),%rdi\n    b72c:\tcall   bd70 <launchSpmv(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, int)>\n    b731:\tpop    %rax\n    b732:\tmov    -0x144(%rbp),%eax\n    b738:\tadd    $0x1,%r12d\n    b73c:\tpop    %rdx\n    b73d:\tcmp    %eax,%r12d\n    b740:\tjne    b700 <main+0xad0>\n    b742:\tjmp    b453 <main+0x823>\n"
+        }
+      ]
+    },
+    {
+      "file": "device-sass.txt",
+      "claim": "The selected Function is spmvKernel<32>; global loads and DFMA occur in the CSR loop, BRA 0x250 is a backward loop branch to earlier body instructions, and STG.E.64 writes output after reduction.",
+      "complete_dump_sha256": "bfdb43aafe16fd5cadac0f3b1e7a61bc401874f7e0bb8c23d2b4d5076c359b49",
+      "inspection_command": [
+        "cuobjdump",
+        "--dump-sass",
+        "/tmp/flash1214-spmv-review-20261218-914684-l9z8gc/executables/spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r2/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 1795,
+          "last_line": 1817,
+          "text": "\t\tFunction : _Z10spmvKernelILi32EEvPKdPKjS3_S1_jPd\n\t.headerflags\t@\"EF_CUDA_TEXMODE_UNIFIED EF_CUDA_64BIT_ADDRESS EF_CUDA_SM86 EF_CUDA_VIRTUAL_SM(EF_CUDA_SM86)\"\n        /*0000*/                   MOV R1, c[0x0][0x28] ;                                  /* 0x00000a0000017a02 */\n                                                                                           /* 0x000fe40000000f00 */\n        /*0010*/                   S2R R8, SR_CTAID.X ;                                    /* 0x0000000000087919 */\n                                                                                           /* 0x000e220000002500 */\n        /*0020*/                   ULDC.64 UR4, c[0x0][0x118] ;                            /* 0x0000460000047ab9 */\n                                                                                           /* 0x000fe20000000a00 */\n        /*0030*/                   BSSY B0, 0x6c0 ;                                        /* 0x0000068000007945 */\n                                                                                           /* 0x000fe40003800000 */\n        /*0040*/                   S2R R3, SR_TID.X ;                                      /* 0x0000000000037919 */\n                                                                                           /* 0x000e240000002100 */\n        /*0050*/                   IMAD R8, R8, c[0x0][0x0], R3 ;                          /* 0x0000000008087a24 */\n                                                                                           /* 0x001fe400078e0203 */\n        /*0060*/                   CS2R R2, SRZ ;                                          /* 0x0000000000027805 */\n                                                                                           /* 0x000fc6000001ff00 */\n        /*0070*/                   SHF.R.U32.HI R0, RZ, 0x5, R8 ;                          /* 0x00000005ff007819 */\n                                                                                           /* 0x000fe40000011608 */\n        /*0080*/                   LOP3.LUT R8, R8, 0x1f, RZ, 0xc0, !PT ;                  /* 0x0000001f08087812 */\n                                                                                           /* 0x000fe400078ec0ff */\n        /*0090*/                   ISETP.GE.U32.AND P0, PT, R0, c[0x0][0x180], PT ;        /* 0x0000600000007a0c */\n                                                                                           /* 0x000fda0003f06070 */\n        /*00a0*/               @P0 BRA 0x6b0 ;                                             /* 0x0000060000000947 */\n"
+        },
+        {
+          "first_line": 1858,
+          "last_line": 1867,
+          "text": "                                                                                           /* 0x000fe2000001ff00 */\n        /*01f0*/                   BSSY B1, 0x490 ;                                        /* 0x0000029000017945 */\n                                                                                           /* 0x000fe20003800000 */\n        /*0200*/                   PLOP3.LUT P1, PT, P3, PT, PT, 0x8, 0x0 ;                /* 0x000000000000781c */\n                                                                                           /* 0x000fc80001f2e170 */\n        /*0210*/               @P3 DFMA R2, R4, R12, R2 ;                                  /* 0x0000000c0402322b */\n                                                                                           /* 0x00804a0000000002 */\n        /*0220*/               @P2 BRA 0x480 ;                                             /* 0x0000025000002947 */\n                                                                                           /* 0x000fea0003800000 */\n        /*0230*/                   PLOP3.LUT P1, PT, PT, PT, PT, 0x8, 0x0 ;                /* 0x000000000000781c */\n"
+        },
+        {
+          "first_line": 1928,
+          "last_line": 1941,
+          "text": "                                                                                           /* 0x000fc80007ffe0ff */\n        /*0420*/                   ISETP.GE.U32.AND P2, PT, R10, R11, PT ;                 /* 0x0000000b0a00720c */\n                                                                                           /* 0x000fe20003f46070 */\n        /*0430*/                   DFMA R4, R4, R6, R2 ;                                   /* 0x000000060404722b */\n                                                                                           /* 0x006ecc0000000002 */\n        /*0440*/                   DFMA R4, R12, R14, R4 ;                                 /* 0x0000000e0c04722b */\n                                                                                           /* 0x008f0c0000000004 */\n        /*0450*/                   DFMA R4, R18, R20, R4 ;                                 /* 0x000000141204722b */\n                                                                                           /* 0x010f4c0000000004 */\n        /*0460*/                   DFMA R2, R22, R26, R4 ;                                 /* 0x0000001a1602722b */\n                                                                                           /* 0x0200620000000004 */\n        /*0470*/              @!P2 BRA 0x250 ;                                             /* 0xfffffdd00000a947 */\n                                                                                           /* 0x000fea000383ffff */\n        /*0480*/                   BSYNC B1 ;                                              /* 0x0000000000017941 */\n"
+        },
+        {
+          "first_line": 2045,
+          "last_line": 2053,
+          "text": "        /*07c0*/                   MOV R5, 0x8 ;                                           /* 0x0000000800057802 */\n                                                                                           /* 0x000fe20000000f00 */\n        /*07d0*/                   DADD R12, R12, R2 ;                                     /* 0x000000000c0c7229 */\n                                                                                           /* 0x0070480000000002 */\n        /*07e0*/                   IMAD.WIDE.U32 R2, R0, R5, c[0x0][0x188] ;               /* 0x0000620000027625 */\n                                                                                           /* 0x001fca00078e0005 */\n        /*07f0*/                   STG.E.64 [R2.64], R12 ;                                 /* 0x0000000c02007986 */\n                                                                                           /* 0x002fe2000c101b04 */\n        /*0800*/                   EXIT ;                                                  /* 0x000000000000794d */\n"
+        }
+      ]
+    }
+  ],
+  "notes": "The host backedge is the jne from line 1519 to b700, immediately preceding the body at 1505-1513; post-loop path reaches stop-event record at line 1375.",
+  "source": {
+    "source_path": "20261216-135024/spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r2",
+    "source_commit": "6215da45fd8c9e4d4860f5d395d056b80e63041b",
+    "staged_source_sha256": "eb7f4dc4a6d9b8146028c8f8f72504941b14e3092de5bcdb806d8e9a477e20e5"
+  },
+  "binary_sha256": "8e3a31022e4916be49a8fb5a3b004258578da7d94580aea1993fe59511d663e7",
+  "binding_sha256": "8544c5789fe7d6766702138a1a6e6c20a721353baa99f1409ed24a85c21ceb7f",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "f706904c15584624b97106fbbac879f8107791d5aaa3860dd2ff17d7363e8acc",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-18T10:13:21Z",
+    "passed": true,
+    "work_count_disagreement": false,
+    "sampled_ids": [
+      "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r2",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r3",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r4",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r5"
+    ],
+    "method": "Bound to n=10000,s=40,i=50000; verified the selected specialization, timed host dispatch and device work for each of the four cases. Augmented citations in the v2 proposals to include selection, loop entry and SASS branch lines. No change in findings; original proposals retained.",
+    "checked_examples": {
+      "cuda_r2": "At 250 entries/row source 317-340 selects GROUP32. Event bounds 1367/1375 and host 1503-1520 show launch, increment, compare and backward branch. SASS1795,1931-39,2051 shows the GROUP32 product loop/store.",
+      "cuda_r3": "Source 312-336 selects warp-per-row at average 250. Host 1535-1571 counter/warp launch stub/backedge; SASS703,847-55,967 shows actual selected arithmetic, loop branch and output.",
+      "cuda_r4": "Host 1446-1469 increments r13d through eax and repeats to b630; helper jumps to the kernel stub at 2212. SASS163-171 and285 retain DFMA, backward branch and store.",
+      "cuda_r5": "Source 191-207 selects warp above 4 entries/row. Main 1356-84, dispatch 2450-2469 and2546, device 888-896/1016/1020 show repeated launches, CSR products and row stores."
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "/root/flash1214_spmv_cuda",
+  "review_started_at": "2026-12-18T10:08:06Z",
+  "review_finished_at": "2026-12-18T10:11:50Z",
+  "review_input_sha256": "21c1450e08063934bd38aef3525efbd755386c0d2122373a1b10e2694e108697",
+  "pack_sha256": "6d178ac5a2261c1e890c3d7dbe35b8215805089ae6ce7febc4fe23c4680e97df",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

@@ -7,7 +7,7 @@ import type { DatasetManifest, FilterState } from "../data/types";
 import { formatCount, formatGenerationTime, formatScore } from "../utils/format";
 import { stableStringHash } from "../utils/hash";
 import { useMediaQuery } from "../utils/media";
-import { scatterLabels } from "./scatterLabels";
+import { compactChartLabel, scatterLabels } from "./scatterLabels";
 import { VegaChart } from "./VegaChart";
 import { highlightColor } from "./HighlightActions";
 import { modelHighlightId, type HighlightSelection } from "../state/highlights";
@@ -58,7 +58,7 @@ export function TimeScatterChart({ analysis, manifest, scale, onDatumClick, high
       return {
         modelId: model.modelId,
         modelLabel: model.modelLabel,
-        pointLabel: narrow && model.modelLabel.length > 19 ? `${model.modelLabel.slice(0, 11)}…${model.modelLabel.slice(-7)}` : model.modelLabel,
+        pointLabel: narrow ? compactChartLabel(model.modelLabel) : model.modelLabel,
         labelPriority: edgePriority(model.meanGenerationTimeSeconds!),
         minutes: model.meanGenerationTimeSeconds! / 60,
         meanScore: model.meanScore,

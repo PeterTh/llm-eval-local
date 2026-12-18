@@ -171,6 +171,19 @@ class ExactTokenCostTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Incomplete usage"):
             combined.aggregate(complete.assign(token_usage_complete=False))
 
+    def test_deepseek_flash_1214_cost_uses_edition_specific_rates_and_native_totals(self):
+        totals = self.frame.assign(model="deepseek-v4.1-flash-1214-oc-high",
+            input_tokens=190_316_189, cached_tokens=180_746_357,
+            output_tokens=5_739_705, total_tokens=196_055_894)
+        row = combined.aggregate(totals).iloc[0]
+        self.assertAlmostEqual(1.778425577, row.estimated_cost_usd_per_run, places=10)
+        self.assertAlmostEqual(0.008083752622727272, row.estimated_cost_usd_per_run / 220,
+                               places=12)
+        self.assertEqual("2026-12-18", row.pricing_as_of)
+        self.assertEqual("deepseek/deepseek-v4.1-flash-1214", row.pricing_model_id)
+        self.assertEqual("modelrun/fp4", row.pricing_provider_tag)
+        self.assertTrue(pd.isna(row.request_input_threshold_tokens))
+
     def test_ember_regular_prices_match_independent_native_request_totals(self):
         totals = self.frame.assign(model="muse-ember-1.1-oc-medium",
             input_tokens=333_901_083, cached_tokens=322_185_976,

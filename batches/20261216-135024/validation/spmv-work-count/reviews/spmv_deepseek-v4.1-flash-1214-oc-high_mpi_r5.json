@@ -1,0 +1,115 @@
+{
+  "id": "spmv_deepseek-v4.1-flash-1214-oc-high_mpi_r5",
+  "finding": "no_work_count_omission_identified",
+  "summary": "Contiguous row ownership is translated into local CSR arrays. The earlier spmvCpu call precedes the timed barrier/start; in the timed interval itself SpMV is inlined inside the iteration loop and performs products, adds, row stores and backedges for nonzeros, rows and iterations.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          89,
+          120
+        ],
+        [
+          172,
+          200
+        ],
+        [
+          263,
+          275
+        ],
+        [
+          313,
+          336
+        ],
+        [
+          366,
+          375
+        ]
+      ],
+      "claim": "-i parsing, local CSR partition and iterations-bounded timed calls, distinct from optional pre-timing reference call.",
+      "sha256": "1af9d3166e6172b92ee1f9af886f278494655aacf53f55e8fc21831d98c7d7b7",
+      "git_blob": "603505da8abd4cbbdcca546b38d6fc1077ee51be"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          198,
+          202
+        ]
+      ],
+      "claim": "Operator check: complete timing, partition, iteration parameter or output context for the cited path.",
+      "sha256": "1af9d3166e6172b92ee1f9af886f278494655aacf53f55e8fc21831d98c7d7b7",
+      "git_blob": "603505da8abd4cbbdcca546b38d6fc1077ee51be"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "The prior call at 9d15 is before barrier/start; inline timed body follows system_clock at 9d36, does vmulsd/vaddsd and row store, branches 9dec (nnz), 9e02 (rows), 9e0c (iterations), then barrier and stop clock.",
+      "complete_dump_sha256": "6237ccc03cee58054f8e6682949c4a3384ef7d5fc2b8c79daa5f8dbd2609df52",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/flash1214-spmv-review-20261218-914684-l9z8gc/executables/spmv_deepseek-v4.1-flash-1214-oc-high_mpi_r5/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 1994,
+          "last_line": 2005,
+          "text": "    9d15:\tcall   afd0 <spmvCpu(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)>\n    9d1a:\tmov    -0x184(%rbp),%r9d\n    9d21:\ttest   %r9d,%r9d\n    9d24:\tje     a039 <main+0x8e9>\n    9d2a:\tlea    0xb2ef(%rip),%rdi        # 15020 <ompi_mpi_comm_world@@Base>\n    9d31:\tcall   8e90 <MPI_Barrier@plt>\n    9d36:\tcall   8b70 <std::chrono::_V2::system_clock::now()@plt>\n    9d3b:\tmov    %rax,-0x1b8(%rbp)\n    9d42:\tmov    -0xf0(%rbp),%rax\n    9d49:\tmov    %rax,-0x1a8(%rbp)\n    9d50:\ttest   %r14d,%r14d\n    9d53:\tje     9e15 <main+0x6c5>\n"
+        },
+        {
+          "first_line": 2011,
+          "last_line": 2029,
+          "text": "    9d77:\tmov    -0x1a8(%rbp),%rdi\n    9d7e:\tlea    0x0(,%r15,4),%r10\n    9d86:\txor    %edx,%edx\n    9d88:\tnopl   0x0(%rax,%rax,1)\n    9d90:\txor    %r8d,%r8d\n    9d93:\tmov    %rdi,%r15\n    9d96:\tcs nopw 0x0(%rax,%rax,1)\n    9da0:\tmov    (%r9,%r8,1),%eax\n    9da4:\tmov    0x4(%r9,%r8,1),%ecx\n    9da9:\tcmp    %ecx,%eax\n    9dab:\tjae    a030 <main+0x8e0>\n    9db1:\tdec    %ecx\n    9db3:\tlea    (%r11,%rax,4),%rdi\n    9db7:\tlea    (%r12,%rax,8),%rsi\n    9dbb:\tvxorpd %xmm1,%xmm1,%xmm1\n    9dbf:\tsub    %eax,%ecx\n    9dc1:\tmov    %r15,-0x1a8(%rbp)\n    9dc8:\txor    %eax,%eax\n    9dca:\tnopw   0x0(%rax,%rax,1)\n"
+        },
+        {
+          "first_line": 2030,
+          "last_line": 2050,
+          "text": "    9dd0:\tmov    (%rdi,%rax,4),%r15d\n    9dd4:\tvmovsd (%rbx,%r15,8),%xmm0\n    9dda:\tmov    %rax,%r15\n    9ddd:\tvmulsd (%rsi,%rax,8),%xmm0,%xmm0\n    9de2:\tinc    %rax\n    9de5:\tvaddsd %xmm0,%xmm1,%xmm1\n    9de9:\tcmp    %rcx,%r15\n    9dec:\tjne    9dd0 <main+0x680>\n    9dee:\tmov    -0x1a8(%rbp),%r15\n    9df5:\tvmovsd %xmm1,(%r15,%r8,2)\n    9dfb:\tadd    $0x4,%r8\n    9dff:\tcmp    %r10,%r8\n    9e02:\tjne    9da0 <main+0x650>\n    9e04:\tinc    %edx\n    9e06:\tmov    %r15,%rdi\n    9e09:\tcmp    %r14d,%edx\n    9e0c:\tjne    9d90 <main+0x640>\n    9e0e:\tmov    %r15,-0x1a8(%rbp)\n    9e15:\tlea    0xb204(%rip),%rdi        # 15020 <ompi_mpi_comm_world@@Base>\n    9e1c:\tcall   8e90 <MPI_Barrier@plt>\n    9e21:\tcall   8b70 <std::chrono::_V2::system_clock::now()@plt>\n"
+        }
+      ]
+    }
+  ],
+  "source": {
+    "source_path": "20261216-135024/spmv_deepseek-v4.1-flash-1214-oc-high_mpi_r5",
+    "source_commit": "6215da45fd8c9e4d4860f5d395d056b80e63041b",
+    "staged_source_sha256": "de4b08c42bd5f1d9809f9f0da93697319a428890565d797e48c6ecc9a18117c5"
+  },
+  "binary_sha256": "af3dd911d325de6f966b89504ac51e69eaeb1386458b4dc61359f1066e3de258",
+  "binding_sha256": "815850221956aa81a66aef9511b2863efb185e8a07c515bdca1da163bb3fdefc",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "4b5cf467bfb366e26f5625a0384c53b383ef957211b6b6bee0e1f9a0f326f058",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-18T10:12:33Z",
+    "passed": true,
+    "work_count_disagreement": false,
+    "sampled_ids": [
+      "spmv_deepseek-v4.1-flash-1214-oc-high_mpi_r2",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_omp_r5"
+    ],
+    "method": "Checked bindings and actual loop/arithmetic excerpts for all eight. Requested and received revised MPI inline path evidence. Expanded source ranges to include exact command-line, timed entry, rank ownership or store lines. Original and revised submissions retained; no verdict changes. No runtime tests.",
+    "checked_examples": {
+      "mpi_r2": "Source 243-263 rebases a complete CSR slice; 276-284 timed iterations. Assembly 2080-2129 encloses product/add 2115-17, store 2121, NNZ/row/pass branches 2119/2124/2127.",
+      "omp_r5": "Source 96-109 and 223-233 assign every row and repeat the multiplication. Host 581-607 encloses GOMP_parallel with a counter and a backward branch; worker 969-977 retains multiply/add, store and both row and nonzero loops."
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "/root/flash1214_spmv_cpu",
+  "review_started_at": "2026-12-18T10:08:21Z",
+  "review_finished_at": "2026-12-18T10:09:45Z",
+  "review_input_sha256": "0828655317ad73c4f895f42154c4016653eabc0522cff5d814ea9cc319e0dbc2",
+  "pack_sha256": "39e3ef42dc49ff06094cb4a72c12b9698d9cf968098fc7d7d686cbd093a4eb31",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

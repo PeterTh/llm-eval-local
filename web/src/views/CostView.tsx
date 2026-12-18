@@ -6,7 +6,7 @@ import { adaptiveScoreDomain, analyzeCost, costDomain, type CostAnalysis, type C
 import { FilterBar } from "../components/FilterBar";
 import { HighlightActions, HighlightCheckbox, highlightColor } from "../components/HighlightActions";
 import { ParetoLegend } from "../components/ParetoLegend";
-import { scatterLabels } from "../components/scatterLabels";
+import { compactChartLabel, scatterLabels } from "../components/scatterLabels";
 import { VegaChart } from "../components/VegaChart";
 import { loadCostDataset } from "../data/client";
 import { useDataset } from "../data/context";
@@ -29,11 +29,6 @@ const EMPTY_ANALYSIS: CostAnalysis = {
 
 const LIGHT_POINT_COLORS = ["#004aad", "#3c6fa8", "#655f9b", "#28786d", "#8a5b42", "#6f6d31", "#526f91"];
 const DARK_POINT_COLORS = ["#8fb8f5", "#74a7dc", "#aaa0e1", "#69b9ab", "#d5a080", "#b8b36a", "#91afd0"];
-
-function compactChartLabel(label: string): string {
-  if (label.length <= 19) return label;
-  return `${label.slice(0, 11)}…${label.slice(-7)}`;
-}
 
 function runsPath(modelId: string, filters: Pick<FilterState, "benchmarks" | "backends">, current: URLSearchParams): string {
   const query = copyHighlights(current);

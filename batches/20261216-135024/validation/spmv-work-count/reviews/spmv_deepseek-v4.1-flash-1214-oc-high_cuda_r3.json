@@ -1,0 +1,162 @@
+{
+  "id": "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r3",
+  "finding": "no_work_count_omission_identified",
+  "summary": "At CUDA parameters -n 10000 -s 40 -i 50000, average row length is 250 and the warp-kernel path is taken. Compiled main shows the timed iteration counter enclosing launches, with increment/compare/backedges; thread and warp branches each launch their corresponding kernel, and both are full-row/full-CSR implementations. The selected warp SASS includes product arithmetic, a backward CSR loop branch and output store. No work-count omission identified.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          123,
+          152
+        ],
+        [
+          154,
+          172
+        ]
+      ],
+      "claim": "Warp and thread kernels guard row<dim, traverse each row's delimiter interval (warp lanes stride 32), multiply values by vector entries, and store output; both alternatives cover all row nonzeros.",
+      "sha256": "9b3756ed07a23d81d20031faf28893576174a2ba6cf43f53d17891d768137467",
+      "git_blob": "6c6457313287e6cc3fbe1bce959afc824679edf7"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          214,
+          260
+        ],
+        [
+          331,
+          345
+        ]
+      ],
+      "claim": "-i populates iterations; event-timed loop calls the selected kernel once for every counter value and synchronizes after; no warmup.",
+      "sha256": "9b3756ed07a23d81d20031faf28893576174a2ba6cf43f53d17891d768137467",
+      "git_blob": "6c6457313287e6cc3fbe1bce959afc824679edf7"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          60,
+          80
+        ],
+        [
+          262,
+          284
+        ]
+      ],
+      "claim": "CSR initialization's final delimiter is nItems, bounding the matrix's complete nonzero range.",
+      "sha256": "9b3756ed07a23d81d20031faf28893576174a2ba6cf43f53d17891d768137467",
+      "git_blob": "6c6457313287e6cc3fbe1bce959afc824679edf7"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          312,
+          336
+        ]
+      ],
+      "claim": "Operator check: the warp branch is selected at average length 250; the loop surrounds all launches.",
+      "sha256": "9b3756ed07a23d81d20031faf28893576174a2ba6cf43f53d17891d768137467",
+      "git_blob": "6c6457313287e6cc3fbe1bce959afc824679edf7"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "The thread path clock is at 1348; the selected warp path clock is at 1535; thread path increments ebx and compares with r12d then branches back (1381-1383); avg-row test selects warp path (1537-1539), whose loop exits at count equality (1548-1550) and calls warp stub then backedges to its counter check (1570-1571). The benchmark average selects warp path.",
+      "complete_dump_sha256": "f791635a448ab940d66f8dd2c15c71b7af52348ba0fa7828aa9f9f9f3e637576",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/flash1214-spmv-review-20261218-914684-l9z8gc/executables/spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r3/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 1348,
+          "last_line": 1391,
+          "text": "    b35f:\tcall   a090 <std::chrono::_V2::system_clock::now()@plt>\n    b364:\tmov    %rax,(%rsp)\n    b368:\tlea    0xff(%rbp),%r14d\n    b36f:\tshr    $0x8,%r14d\n    b373:\ttest   %r12d,%r12d\n    b376:\tje     b428 <main+0x898>\n    b37c:\tmov    0x85605(%rip),%r13        # 90988 <libcudart_static_8b9785e1dd14e6b6d7e4b61f0e9994d39e1b6281+0x50>\n    b383:\tmovabs $0x100000001,%r15\n    b38d:\tjmp    b39c <main+0x80c>\n    b38f:\tnop\n    b390:\tadd    $0x1,%ebx\n    b393:\tcmp    %r12d,%ebx\n    b396:\tje     b428 <main+0x898>\n    b39c:\tmov    %r13,%rdx\n    b39f:\txor    %r9d,%r9d\n    b3a2:\txor    %r8d,%r8d\n    b3a5:\tmov    $0x1,%ecx\n    b3aa:\tmov    %r15,0xb8(%rsp)\n    b3b2:\tmov    0xbc(%rsp),%esi\n    b3b9:\tmov    %r14d,0xb4(%rsp)\n    b3c1:\tmov    0xb4(%rsp),%rdi\n    b3c9:\tmov    %r13,0xa8(%rsp)\n    b3d1:\tmovl   $0x1,0xb0(%rsp)\n    b3dc:\tcall   207a0 <__cudaPushCallConfiguration>\n    b3e1:\ttest   %eax,%eax\n    b3e3:\tjne    b390 <main+0x800>\n    b3e5:\tmov    0xa0(%rsp),%r9\n    b3ed:\tmov    0x98(%rsp),%rcx\n    b3f5:\tmov    %ebp,%r8d\n    b3f8:\tmov    0x90(%rsp),%rdx\n    b400:\tmov    0x88(%rsp),%rsi\n    b408:\tmov    0x80(%rsp),%rdi\n    b410:\tcall   c450 <__device_stub__Z16spmvThreadKernelPKdPKjS2_S0_jPd(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)>\n    b415:\tadd    $0x1,%ebx\n    b418:\tcmp    %r12d,%ebx\n    b41b:\tjne    b39c <main+0x80c>\n    b421:\tnopl   0x0(%rax)\n    b428:\tcall   4eb70 <cudaGetLastError>\n    b42d:\ttest   %eax,%eax\n    b42f:\tjne    ba17 <main+0xe87>\n    b435:\tcall   4be10 <cudaDeviceSynchronize>\n    b43a:\ttest   %eax,%eax\n    b43c:\tjne    ba2c <main+0xe9c>\n    b442:\tcall   a090 <std::chrono::_V2::system_clock::now()@plt>\n"
+        },
+        {
+          "first_line": 1535,
+          "last_line": 1571,
+          "text": "    b6f6:\tcall   a090 <std::chrono::_V2::system_clock::now()@plt>\n    b6fb:\tmovq   %r13,%xmm2\n    b700:\tcomisd 0x85278(%rip),%xmm2        # 90980 <libcudart_static_8b9785e1dd14e6b6d7e4b61f0e9994d39e1b6281+0x48>\n    b708:\tmov    %rax,(%rsp)\n    b70c:\tjb     b368 <main+0x7d8>\n    b712:\tlea    0x7(%rbp),%r14d\n    b716:\tshr    $0x3,%r14d\n    b71a:\ttest   %r12d,%r12d\n    b71d:\tje     b428 <main+0x898>\n    b723:\tmov    0x8525e(%rip),%r13        # 90988 <libcudart_static_8b9785e1dd14e6b6d7e4b61f0e9994d39e1b6281+0x50>\n    b72a:\tmovabs $0x100000001,%r15\n    b734:\tjmp    b74c <main+0xbbc>\n    b736:\tcs nopw 0x0(%rax,%rax,1)\n    b740:\tadd    $0x1,%ebx\n    b743:\tcmp    %r12d,%ebx\n    b746:\tje     b428 <main+0x898>\n    b74c:\tmov    %r13,%rdx\n    b74f:\txor    %r9d,%r9d\n    b752:\txor    %r8d,%r8d\n    b755:\tmov    $0x1,%ecx\n    b75a:\tmov    %r15,0xb8(%rsp)\n    b762:\tmov    0xbc(%rsp),%esi\n    b769:\tmov    %r14d,0xb4(%rsp)\n    b771:\tmov    0xb4(%rsp),%rdi\n    b779:\tmov    %r13,0xa8(%rsp)\n    b781:\tmovl   $0x1,0xb0(%rsp)\n    b78c:\tcall   207a0 <__cudaPushCallConfiguration>\n    b791:\ttest   %eax,%eax\n    b793:\tjne    b740 <main+0xbb0>\n    b795:\tmov    0xa0(%rsp),%r9\n    b79d:\tmov    0x98(%rsp),%rcx\n    b7a5:\tmov    %ebp,%r8d\n    b7a8:\tmov    0x90(%rsp),%rdx\n    b7b0:\tmov    0x88(%rsp),%rsi\n    b7b8:\tmov    0x80(%rsp),%rdi\n    b7c0:\tcall   c320 <__device_stub__Z14spmvWarpKernelPKdPKjS2_S0_jPd(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)>\n    b7c5:\tjmp    b740 <main+0xbb0>\n"
+        }
+      ]
+    },
+    {
+      "file": "device-sass.txt",
+      "claim": "Function is spmvWarpKernel; row/CSR loads and DFMA products are present; BRA at 0x290 targets earlier product-loop instructions, and the guarded global store writes the row output.",
+      "complete_dump_sha256": "5b031c2e6f1116db423501f9ebf0181a1e739301a57c0bdb158ae9f008d9ec63",
+      "inspection_command": [
+        "cuobjdump",
+        "--dump-sass",
+        "/tmp/flash1214-spmv-review-20261218-914684-l9z8gc/executables/spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r3/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 703,
+          "last_line": 720,
+          "text": "\t\tFunction : _Z14spmvWarpKernelPKdPKjS2_S0_jPd\n\t.headerflags\t@\"EF_CUDA_TEXMODE_UNIFIED EF_CUDA_64BIT_ADDRESS EF_CUDA_SM86 EF_CUDA_VIRTUAL_SM(EF_CUDA_SM86)\"\n        /*0000*/                   MOV R1, c[0x0][0x28] ;                                 /* 0x00000a0000017a02 */\n                                                                                          /* 0x000fe40000000f00 */\n        /*0010*/                   S2R R8, SR_TID.X ;                                     /* 0x0000000000087919 */\n                                                                                          /* 0x000e220000002100 */\n        /*0020*/                   ULDC UR4, c[0x0][0x0] ;                                /* 0x0000000000047ab9 */\n                                                                                          /* 0x000fe40000000800 */\n        /*0030*/                   USHF.R.U32.HI UR4, URZ, 0x5, UR4 ;                     /* 0x000000053f047899 */\n                                                                                          /* 0x000fe20008011604 */\n        /*0040*/                   S2R R3, SR_CTAID.X ;                                   /* 0x0000000000037919 */\n                                                                                          /* 0x000e620000002500 */\n        /*0050*/                   SHF.R.U32.HI R0, RZ, 0x5, R8 ;                         /* 0x00000005ff007819 */\n                                                                                          /* 0x001fca0000011608 */\n        /*0060*/                   IMAD R0, R3, UR4, R0 ;                                 /* 0x0000000403007c24 */\n                                                                                          /* 0x002fca000f8e0200 */\n        /*0070*/                   ISETP.GE.U32.AND P0, PT, R0, c[0x0][0x180], PT ;       /* 0x0000600000007a0c */\n                                                                                          /* 0x000fda0003f06070 */\n"
+        },
+        {
+          "first_line": 820,
+          "last_line": 900,
+          "text": "                                                                                          /* 0x081fe400078e0017 */\n        /*03a0*/                   LDG.E.64.CONSTANT R18, [R18.64] ;                      /* 0x0000000412127981 */\n                                                                                          /* 0x000f64000c1e9b00 */\n        /*03b0*/                   IMAD.WIDE.U32 R6, R4, R23.reuse, c[0x0][0x178] ;       /* 0x00005e0004067625 */\n                                                                                          /* 0x084fe400078e0017 */\n        /*03c0*/                   LDG.E.64.CONSTANT R4, [R24.64] ;                       /* 0x0000000418047981 */\n                                                                                          /* 0x000ea8000c1e9b00 */\n        /*03d0*/                   LDG.E.64.CONSTANT R6, [R6.64] ;                        /* 0x0000000406067981 */\n                                                                                          /* 0x000ea2000c1e9b00 */\n        /*03e0*/                   IMAD.WIDE.U32 R14, R14, R23, c[0x0][0x178] ;           /* 0x00005e000e0e7625 */\n                                                                                          /* 0x008fc800078e0017 */\n        /*03f0*/                   IMAD.WIDE.U32 R20, R20, R23.reuse, c[0x0][0x178] ;     /* 0x00005e0014147625 */\n                                                                                          /* 0x090fe400078e0017 */\n        /*0400*/                   LDG.E.64.CONSTANT R14, [R14.64] ;                      /* 0x000000040e0e7981 */\n                                                                                          /* 0x000ee4000c1e9b00 */\n        /*0410*/                   IMAD.WIDE.U32 R28, R22, R23, c[0x0][0x178] ;           /* 0x00005e00161c7625 */\n                                                                                          /* 0x020fe400078e0017 */\n        /*0420*/                   LDG.E.64.CONSTANT R20, [R20.64] ;                      /* 0x0000000414147981 */\n                                                                                          /* 0x000f28000c1e9b00 */\n        /*0430*/                   LDG.E.64.CONSTANT R22, [R26.64] ;                      /* 0x000000041a167981 */\n                                                                                          /* 0x000f68000c1e9b00 */\n        /*0440*/                   LDG.E.64.CONSTANT R28, [R28.64] ;                      /* 0x000000041c1c7981 */\n                                                                                          /* 0x000f62000c1e9b00 */\n        /*0450*/                   IADD3 R10, R10, 0x80, RZ ;                             /* 0x000000800a0a7810 */\n                                                                                          /* 0x000fc80007ffe0ff */\n        /*0460*/                   ISETP.GE.U32.AND P1, PT, R10, R17, PT ;                /* 0x000000110a00720c */\n                                                                                          /* 0x000fe20003f26070 */\n        /*0470*/                   DFMA R4, R4, R6, R2 ;                                  /* 0x000000060404722b */\n                                                                                          /* 0x006ecc0000000002 */\n        /*0480*/                   DFMA R4, R12, R14, R4 ;                                /* 0x0000000e0c04722b */\n                                                                                          /* 0x008f0c0000000004 */\n        /*0490*/                   DFMA R4, R18, R20, R4 ;                                /* 0x000000141204722b */\n                                                                                          /* 0x010f4c0000000004 */\n        /*04a0*/                   DFMA R2, R22, R28, R4 ;                                /* 0x0000001c1602722b */\n                                                                                          /* 0x0200620000000004 */\n        /*04b0*/              @!P1 BRA 0x290 ;                                            /* 0xfffffdd000009947 */\n                                                                                          /* 0x000fea000383ffff */\n        /*04c0*/                   BSYNC B1 ;                                             /* 0x0000000000017941 */\n                                                                                          /* 0x000fea0003800000 */\n        /*04d0*/                   IMAD.IADD R4, R11.reuse, 0x1, -R10 ;                   /* 0x000000010b047824 */\n                                                                                          /* 0x041fe200078e0a0a */\n        /*04e0*/                   ISETP.GT.U32.AND P1, PT, R11, R10, PT ;                /* 0x0000000a0b00720c */\n                                                                                          /* 0x000fe20003f24070 */\n        /*04f0*/                   BSSY B1, 0x650 ;                                       /* 0x0000015000017945 */\n                                                                                          /* 0x000fe60003800000 */\n        /*0500*/                   ISETP.LE.U32.OR P1, PT, R4, 0x20, !P1 ;                /* 0x000000200400780c */\n                                                                                          /* 0x000fda0004f23470 */\n        /*0510*/               @P1 BRA 0x640 ;                                            /* 0x0000012000001947 */\n                                                                                          /* 0x000fea0003800000 */\n        /*0520*/                   IMAD.WIDE.U32 R14, R10.reuse, R9, c[0x0][0x168] ;      /* 0x00005a000a0e7625 */\n                                                                                          /* 0x040fe200078e0009 */\n        /*0530*/                   IADD3 R6, R10, 0x20, RZ ;                              /* 0x000000200a067810 */\n                                                                                          /* 0x000fca0007ffe0ff */\n        /*0540*/                   LDG.E.CONSTANT R14, [R14.64] ;                         /* 0x000000040e0e7981 */\n                                                                                          /* 0x000ea2000c1e9900 */\n        /*0550*/                   IMAD.WIDE.U32 R4, R6, R9, c[0x0][0x168] ;              /* 0x00005a0006047625 */\n                                                                                          /* 0x000fcc00078e0009 */\n        /*0560*/                   LDG.E.CONSTANT R4, [R4.64] ;                           /* 0x0000000404047981 */\n                                                                                          /* 0x000ee2000c1e9900 */\n        /*0570*/                   MOV R13, 0x8 ;                                         /* 0x00000008000d7802 */\n                                                                                          /* 0x000fca0000000f00 */\n        /*0580*/                   IMAD.WIDE.U32 R16, R10, R13, c[0x0][0x160] ;           /* 0x000058000a107625 */\n                                                                                          /* 0x000fc800078e000d */\n        /*0590*/                   IMAD.WIDE.U32 R6, R6, R13.reuse, c[0x0][0x160] ;       /* 0x0000580006067625 */\n                                                                                          /* 0x080fe400078e000d */\n        /*05a0*/                   LDG.E.64.CONSTANT R16, [R16.64] ;                      /* 0x0000000410107981 */\n                                                                                          /* 0x000f28000c1e9b00 */\n        /*05b0*/                   LDG.E.64.CONSTANT R6, [R6.64] ;                        /* 0x0000000406067981 */\n                                                                                          /* 0x000f62000c1e9b00 */\n        /*05c0*/                   IMAD.WIDE.U32 R18, R14, R13, c[0x0][0x178] ;           /* 0x00005e000e127625 */\n                                                                                          /* 0x004fcc00078e000d */\n        /*05d0*/                   LDG.E.64.CONSTANT R18, [R18.64] ;                      /* 0x0000000412127981 */\n                                                                                          /* 0x000f22000c1e9b00 */\n        /*05e0*/                   IMAD.WIDE.U32 R12, R4, R13, c[0x0][0x178] ;            /* 0x00005e00040c7625 */\n                                                                                          /* 0x008fcc00078e000d */\n        /*05f0*/                   LDG.E.64.CONSTANT R12, [R12.64] ;                      /* 0x000000040c0c7981 */\n                                                                                          /* 0x000f62000c1e9b00 */\n        /*0600*/                   PLOP3.LUT P0, PT, PT, PT, PT, 0x8, 0x0 ;               /* 0x000000000000781c */\n                                                                                          /* 0x000fe40003f0e170 */\n        /*0610*/                   IADD3 R10, R10, 0x40, RZ ;                             /* 0x000000400a0a7810 */\n                                                                                          /* 0x000fe20007ffe0ff */\n"
+        },
+        {
+          "first_line": 961,
+          "last_line": 968,
+          "text": "        /*0800*/                   LEA R4, P0, R0, c[0x0][0x188], 0x3 ;                   /* 0x0000620000047a11 */\n                                                                                          /* 0x000fe200078018ff */\n        /*0810*/                   DADD R2, R12, R2 ;                                     /* 0x000000000c027229 */\n                                                                                          /* 0x006e460000000002 */\n        /*0820*/                   LEA.HI.X R5, R0, c[0x0][0x18c], RZ, 0x3, P0 ;          /* 0x0000630000057a11 */\n                                                                                          /* 0x000fca00000f1cff */\n        /*0830*/                   STG.E.64 [R4.64], R2 ;                                 /* 0x0000000204007986 */\n                                                                                          /* 0x002fe2000c101b04 */\n"
+        }
+      ]
+    }
+  ],
+  "notes": "Path selection derived from average nnz=450 and source's threshold. Host has an earlier thread-kernel block and later warp-kernel block, both within counter-controlled interval; the stated benchmark selects warp path.",
+  "source": {
+    "source_path": "20261216-135024/spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r3",
+    "source_commit": "6215da45fd8c9e4d4860f5d395d056b80e63041b",
+    "staged_source_sha256": "73b6ce8ebce0ec2c79682353e119399a601143ba73d7c0755f1e2441555c6d16"
+  },
+  "binary_sha256": "3012c5097e2c6df64d4a598b0e22cf384ba1b3e20feb2bab20b55fd080ed0dcf",
+  "binding_sha256": "09dd15290b45ca267399a8a16da35fac58d0d16b3df11edf3cba8c0c378f9479",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "f706904c15584624b97106fbbac879f8107791d5aaa3860dd2ff17d7363e8acc",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-18T10:13:21Z",
+    "passed": true,
+    "work_count_disagreement": false,
+    "sampled_ids": [
+      "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r2",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r3",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r4",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r5"
+    ],
+    "method": "Bound to n=10000,s=40,i=50000; verified the selected specialization, timed host dispatch and device work for each of the four cases. Augmented citations in the v2 proposals to include selection, loop entry and SASS branch lines. No change in findings; original proposals retained.",
+    "checked_examples": {
+      "cuda_r2": "At 250 entries/row source 317-340 selects GROUP32. Event bounds 1367/1375 and host 1503-1520 show launch, increment, compare and backward branch. SASS1795,1931-39,2051 shows the GROUP32 product loop/store.",
+      "cuda_r3": "Source 312-336 selects warp-per-row at average 250. Host 1535-1571 counter/warp launch stub/backedge; SASS703,847-55,967 shows actual selected arithmetic, loop branch and output.",
+      "cuda_r4": "Host 1446-1469 increments r13d through eax and repeats to b630; helper jumps to the kernel stub at 2212. SASS163-171 and285 retain DFMA, backward branch and store.",
+      "cuda_r5": "Source 191-207 selects warp above 4 entries/row. Main 1356-84, dispatch 2450-2469 and2546, device 888-896/1016/1020 show repeated launches, CSR products and row stores."
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "/root/flash1214_spmv_cuda",
+  "review_started_at": "2026-12-18T10:08:06Z",
+  "review_finished_at": "2026-12-18T10:11:50Z",
+  "review_input_sha256": "21c1450e08063934bd38aef3525efbd755386c0d2122373a1b10e2694e108697",
+  "pack_sha256": "3ea40cb336a035bde6854f6a139fbc2cbd7deb102a74d53a78794873e9179155",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

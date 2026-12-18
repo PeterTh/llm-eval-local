@@ -1,0 +1,405 @@
+{
+  "reviewer": "/root/flash1214_spmv_cuda",
+  "reviewer_model": "gpt-6-luna",
+  "review_started_at": "2026-12-18T10:08:06Z",
+  "review_finished_at": "2026-12-18T10:11:50Z",
+  "program_executions": 0,
+  "compilation": 0,
+  "program_changes": 0,
+  "benchmark_runs": 0,
+  "reviews": [
+    {
+      "id": "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r2",
+      "finding": "no_work_count_omission_identified",
+      "summary": "For the CUDA parameters -n 10000 -s 40 -i 50000, average nnz/row is 250, selecting GROUP=32. The source's timed loop launches once per requested iteration; compiled main has a counter-increment/compare/backedge around launchSpmv between event records, without a separate warmup. GROUP=32 covers all rows; each lane iterates its row's CSR interval in strides of 32, performs products, reduction, and output store. The selected SASS specialization has the corresponding product arithmetic, backward CSR loop branch, and store. No cached-result or omitted-work path identified.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              119,
+              149
+            ],
+            [
+              152,
+              180
+            ]
+          ],
+          "claim": "Kernel maps global threads to groups/rows; groups below dim load their row boundaries, each lane walks j=start+lane to end in GROUP strides, accumulates val[j]*vec[cols[j]], reduces, and lane 0 stores. Launch grid is ceil(dim*GROUP/256), and switch dispatches GROUP=32 when selected."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              238,
+              260
+            ],
+            [
+              314,
+              342
+            ]
+          ],
+          "claim": "-i is parsed to iterations; average nnz chooses groupSize 32 at avg>=16. Timed event interval contains iter=0..iterations-1 and a launch each pass when numRows>0; no warmup."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              60,
+              80
+            ],
+            [
+              262,
+              284
+            ]
+          ],
+          "claim": "CSR delimiters are written per row and final delimiter is nItems; nItems is the matrix nonzero count."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              1365,
+              1375
+            ],
+            [
+              1503,
+              1520
+            ]
+          ],
+          "claim": "Event at line 1367 starts interval; main calls launchSpmv, increments r12d, compares it with the requested-count register, and jne back to loop body; when equal it jumps to stop-event recording at 1375. There is no warmup call before the timed loop."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              1795,
+              1817
+            ],
+            [
+              1858,
+              1867
+            ],
+            [
+              1928,
+              1941
+            ],
+            [
+              2045,
+              2053
+            ]
+          ],
+          "claim": "The selected Function is spmvKernel<32>; global loads and DFMA occur in the CSR loop, BRA 0x250 is a backward loop branch to earlier body instructions, and STG.E.64 writes output after reduction."
+        }
+      ],
+      "notes": "The host backedge is the jne from line 1519 to b700, immediately preceding the body at 1505-1513; post-loop path reaches stop-event record at line 1375."
+    },
+    {
+      "id": "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r3",
+      "finding": "no_work_count_omission_identified",
+      "summary": "At CUDA parameters -n 10000 -s 40 -i 50000, average row length is 250 and the warp-kernel path is taken. Compiled main shows the timed iteration counter enclosing launches, with increment/compare/backedges; thread and warp branches each launch their corresponding kernel, and both are full-row/full-CSR implementations. The selected warp SASS includes product arithmetic, a backward CSR loop branch and output store. No work-count omission identified.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              123,
+              152
+            ],
+            [
+              154,
+              172
+            ]
+          ],
+          "claim": "Warp and thread kernels guard row<dim, traverse each row's delimiter interval (warp lanes stride 32), multiply values by vector entries, and store output; both alternatives cover all row nonzeros."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              214,
+              260
+            ],
+            [
+              331,
+              345
+            ]
+          ],
+          "claim": "-i populates iterations; event-timed loop calls the selected kernel once for every counter value and synchronizes after; no warmup."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              60,
+              80
+            ],
+            [
+              262,
+              284
+            ]
+          ],
+          "claim": "CSR initialization's final delimiter is nItems, bounding the matrix's complete nonzero range."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              312,
+              336
+            ]
+          ],
+          "claim": "Operator check: the warp branch is selected at average length 250; the loop surrounds all launches."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              1348,
+              1391
+            ],
+            [
+              1535,
+              1571
+            ]
+          ],
+          "claim": "The thread path clock is at 1348; the selected warp path clock is at 1535; thread path increments ebx and compares with r12d then branches back (1381-1383); avg-row test selects warp path (1537-1539), whose loop exits at count equality (1548-1550) and calls warp stub then backedges to its counter check (1570-1571). The benchmark average selects warp path."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              703,
+              720
+            ],
+            [
+              820,
+              900
+            ],
+            [
+              961,
+              968
+            ]
+          ],
+          "claim": "Function is spmvWarpKernel; row/CSR loads and DFMA products are present; BRA at 0x290 targets earlier product-loop instructions, and the guarded global store writes the row output."
+        }
+      ],
+      "notes": "Path selection derived from average nnz=450 and source's threshold. Host has an earlier thread-kernel block and later warp-kernel block, both within counter-controlled interval; the stated benchmark selects warp path."
+    },
+    {
+      "id": "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r4",
+      "finding": "no_work_count_omission_identified",
+      "summary": "At CUDA parameters -n 10000 -s 40 -i 50000, average row length is 250. The main timed loop increments/compares its iteration counter around spmvCuda and exits to synchronization/timing after the requested count; no warmup path. The helper dispatches the one-warp-per-row kernel. Its ceil-divided grid, row guard and lane-strided CSR loop cover every row and all nnz, then reduce/store. Device SASS has a real backward loop branch, DFMA and output store.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              118,
+              149
+            ],
+            [
+              158,
+              168
+            ]
+          ],
+          "claim": "One warp maps to each row, guards row>=dim, reads rowStart/end, lanes cover the interval in warpSize steps, multiply and reduce, then lane 0 stores. Grid is ceil(dim/warpsPerBlock)."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              205,
+              260
+            ],
+            [
+              325,
+              349
+            ]
+          ],
+          "claim": "-i parses to iterations and timed loop dispatches spmvCuda per iteration; source has no separate warmup."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              55,
+              79
+            ],
+            [
+              270,
+              291
+            ]
+          ],
+          "claim": "Final delimiter equals nItems, delimiting all requested CSR nonzeros."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              1446,
+              1469
+            ],
+            [
+              2160,
+              2212
+            ]
+          ],
+          "claim": "Main calls spmvCuda, increments r13d, compares with requested count and jne back to the loop body; equality falls through to stream synchronization and timing. Helper computes grid and dispatches spmvCudaKernel; dim is positive."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              19,
+              25
+            ],
+            [
+              91,
+              99
+            ],
+            [
+              145,
+              171
+            ],
+            [
+              279,
+              286
+            ]
+          ],
+          "claim": "spmvCudaKernel has guarded CSR loads, DFMA accumulation, a backward BRA 0x290 to earlier product-loop instructions, and STG.E.64 output store."
+        }
+      ],
+      "notes": "The host helper cited here launches the only CUDA kernel in this variant; source establishes row coverage and lane-strided CSR traversal."
+    },
+    {
+      "id": "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r5",
+      "finding": "no_work_count_omission_identified",
+      "summary": "At CUDA parameters -n 10000 -s 40 -i 50000, average row length is 250, selecting the warp-kernel path (avgRowNnz>4). Compiled main's timed loop repeatedly invokes spmvCuda, increments/compares the counter and backbranches; helper has row and warp dispatch branches. The selected warp kernel covers all rows by grid-stride iteration, each lane traverses the entire CSR row in stride 32, accumulates products, reduces and stores. SASS confirms arithmetic, backward CSR branch and output store.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              119,
+              145
+            ],
+            [
+              155,
+              172
+            ],
+            [
+              188,
+              209
+            ]
+          ],
+          "claim": "Warp kernel grid-strides rows and lanes traverse CSR intervals by 32; row kernel is complete for short rows. Dispatch selects warp kernel when avgRowNnz>4, computes enough blocks for dim, and launches it."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              225,
+              270
+            ],
+            [
+              348,
+              370
+            ]
+          ],
+          "claim": "-i is parsed to iterations; timed loop invokes spmvCuda each pass. No warmup."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              60,
+              80
+            ],
+            [
+              273,
+              295
+            ]
+          ],
+          "claim": "CSR terminal delimiter is nnz and arrays are transferred to device."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              1356,
+              1384
+            ],
+            [
+              2450,
+              2480
+            ],
+            [
+              2502,
+              2515
+            ],
+            [
+              2517,
+              2546
+            ]
+          ],
+          "claim": "Main invokes spmvCuda, increments r14d, compares with r12d and jne back; helper's earlier compare branches between row and warp setup. For average 250 the warp branch is chosen and jumps to spmvCudaWarpKernel stub (2546); row branch jumps to the row-kernel stub (2515)."
+        },
+        {
+          "file": "device-sass.txt",
+          "ranges": [
+            [
+              744,
+              759
+            ],
+            [
+              815,
+              824
+            ],
+            [
+              888,
+              900
+            ],
+            [
+              1008,
+              1022
+            ]
+          ],
+          "claim": "Function spmvCudaWarpKernel has guarded row work, CSR/vector loads, DFMA products, backward BRA 0x290 to the earlier product loop and guarded STG.E.64 row output store."
+        }
+      ],
+      "notes": "For -n 10000 -s 40, integer nItems is 2,500,000 and average row length is exactly 250; no row-kernel path is selected."
+    }
+  ],
+  "proposal_sha256": "f706904c15584624b97106fbbac879f8107791d5aaa3860dd2ff17d7363e8acc",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-18T10:13:21Z",
+    "passed": true,
+    "work_count_disagreement": false,
+    "sampled_ids": [
+      "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r2",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r3",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r4",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r5"
+    ],
+    "method": "Bound to n=10000,s=40,i=50000; verified the selected specialization, timed host dispatch and device work for each of the four cases. Augmented citations in the v2 proposals to include selection, loop entry and SASS branch lines. No change in findings; original proposals retained.",
+    "checked_examples": {
+      "cuda_r2": "At 250 entries/row source 317-340 selects GROUP32. Event bounds 1367/1375 and host 1503-1520 show launch, increment, compare and backward branch. SASS1795,1931-39,2051 shows the GROUP32 product loop/store.",
+      "cuda_r3": "Source 312-336 selects warp-per-row at average 250. Host 1535-1571 counter/warp launch stub/backedge; SASS703,847-55,967 shows actual selected arithmetic, loop branch and output.",
+      "cuda_r4": "Host 1446-1469 increments r13d through eax and repeats to b630; helper jumps to the kernel stub at 2212. SASS163-171 and285 retain DFMA, backward branch and store.",
+      "cuda_r5": "Source 191-207 selects warp above 4 entries/row. Main 1356-84, dispatch 2450-2469 and2546, device 888-896/1016/1020 show repeated launches, CSR products and row stores."
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  }
+}

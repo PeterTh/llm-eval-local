@@ -1,3 +1,12 @@
+/** Use the same short labels in both scatter plots. Preserve edition IDs
+ * that would otherwise disappear inside a middle ellipsis. */
+export function compactChartLabel(label: string): string {
+  if (label === "DeepSeek V4.1 Flash 1214 High (OpenCode)") return "DS V4.1 Flash 1214";
+  if (label === "DeepSeek V4.1 Flash High (OpenCode)") return "DS V4.1 Flash";
+  if (label.length <= 19) return label;
+  return `${label.slice(0, 11)}…${label.slice(-7)}`;
+}
+
 const ANCHORS = ["top", "bottom", "right", "left", "top-right", "top-left", "bottom-right", "bottom-left"];
 // Try the usual short guides first. Dense mobile clusters also need intermediate
 // positions: a coarse distance grid can miss a free slot between nearby labels.

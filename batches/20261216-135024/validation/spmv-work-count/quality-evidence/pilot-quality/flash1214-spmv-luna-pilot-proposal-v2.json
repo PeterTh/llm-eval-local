@@ -1,0 +1,68 @@
+{
+  "reviewer": "/root/flash1214_spmv_pilot",
+  "reviewer_model": "gpt-6-luna",
+  "review_started_at": "2026-12-18T10:01:56Z",
+  "review_finished_at": "2026-12-18T10:02:35Z",
+  "program_executions": 0,
+  "compilation": 0,
+  "program_changes": 0,
+  "benchmark_runs": 0,
+  "notes": "Revised proposal; prior review interval was 2026-12-18T09:59:25Z through 2026-12-18T10:00:20Z. v1 retained at /tmp/flash1214-spmv-luna-pilot-proposal.json.",
+  "reviews": [
+    {
+      "id": "spmv_deepseek-v4.1-flash-1214-oc-high_cuda_r1",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The timed host loop issues one kernel launch per requested iteration. Source assigns a warp to each row and traverses its complete CSR interval; emitted device code contains sparse-product DFMA, a backward branch to the accumulation loop, and a row output store. This is static evidence only, not runtime confirmation.",
+      "source_evidence": [
+        {"file":"spmv/spmv.cpp","ranges":[[20,38],[96,114]],"claim":"Warp maps to a row; out-of-range rows return; lane-strided traversal covers the row's delimiter interval, accumulates val*vec, reduces, and stores out[row]. Matrix construction stores n at rowDelimiters[dim]."},
+        {"file":"spmv/spmv.cpp","ranges":[[286,318]],"claim":"Timed for-loop launches spmvKernel iterations times, then synchronizes and copies the real output; optional print and validation consume that output."}
+      ],
+      "compiled_evidence": [
+        {"file":"host-assembly.txt","ranges":[[1345,1372]],"claim":"Compiled main has the repeated launch loop and calls the spmvKernel device stub on its loop path."},
+        {"file":"device-sass.txt","ranges":[[61,97],[159,173],[277,285]],"claim":"Device SASS tests row bounds, loads row boundaries, performs DFMA accumulation, and executes the backedge at line 171 from 0x4b0 to 0x290, before the final output store at 283."}
+      ]
+    },
+    {
+      "id": "spmv_deepseek-v4.1-flash-1214-oc-high_hybrid_r1",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The timed host path calls GOMP_parallel with the CUDA-stream worker. Each OpenMP worker computes a disjoint row slice and loops over the requested iteration count, making a CUDA stub launch for each iteration. The device kernel is thread-per-row (not warp-per-row): each thread traverses its row CSR interval, accumulates products and stores output. No repeated-work shortcut is evident; runtime behavior remains untested.",
+      "source_evidence": [
+        {"file":"spmv/spmv.cpp","ranges":[[119,143],[153,184]],"claim":"CUDA kernel computes one row per thread, traverses [start,end), accumulates val[j]*vec[col], and stores out[i]; the worker partitions localRows into disjoint slices and wraps launches in the iterations loop."},
+        {"file":"spmv/spmv.cpp","ranges":[[308,369],[406,420]],"claim":"Rows and corresponding nonzero spans are partitioned/scattered among MPI ranks, delimiters rebased, and timed call passes iterations to the CUDA stream driver."},
+        {"file":"spmv/spmv.cpp","ranges":[[434,465]],"claim":"Rank outputs are gathered after timing for output/optional validation."}
+      ],
+      "compiled_evidence": [
+        {"file":"host-assembly.txt","ranges":[[1630,1655]],"claim":"Immediately after starting the timer, main passes the CUDA stream worker to GOMP_parallel; this is the timed dispatch, followed by barriers and stop time."},
+        {"file":"host-assembly.txt","ranges":[[3158,3195],[3209,3239]],"claim":"Worker derives row slice from omp thread id/count, bounds-checks the slice, uses the iteration counter in %ebx against %ebp, calls the CUDA stub, and branches back to the launch loop at e35b -> e306."},
+        {"file":"device-sass.txt","ranges":[[19,35],[53,69],[87,99],[663,677]],"claim":"Kernel entry maps CUDA threads to rows (source confirms thread-per-row), checks row bounds, executes DFMA arithmetic and loop backedge at line 95, then stores output at line 675."}
+      ]
+    },
+    {
+      "id": "spmv_deepseek-v4.1-flash-1214-oc-high_mpi_r1",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The timed region begins at the second clock read, after the reference/validation call; it repeats local CPU SpMV for the requested iterations. Each local row traverses its CSR interval, performs multiplication/addition and writes an output element. Contiguous rank partition and local CSR construction support full row/nonzero coverage. Static-only assessment cannot confirm execution across ranks.",
+      "source_evidence": [
+        {"file":"spmv/spmv.cpp","ranges":[[55,101],[242,273]],"claim":"Distributed construction records local row delimiters and nonzero span; quotient/remainder partition assigns contiguous row ranges across ranks."},
+        {"file":"spmv/spmv.cpp","ranges":[[123,135],[300,318]],"claim":"spmvCpu loops local rows and each row's CSR interval, accumulates val*vec and writes out[i]; timed loop repeats spmvCpu iterations times between timer start/end, distinct from earlier reference computation."},
+        {"file":"spmv/spmv.cpp","ranges":[[321,360],[371,380]],"claim":"All rank row outputs are gathered, with optional validation/output following timed computation."}
+      ],
+      "compiled_evidence": [
+        {"file":"host-assembly.txt","ranges":[[2014,2021],[2031,2069]],"claim":"After the timed clock call at 2016, emitted main executes nested output-row and nonzero arithmetic loops and stores each output; this is the timed inline path, not the earlier reference call at 2008."},
+        {"file":"host-assembly.txt","ranges":[[2991,3040]],"claim":"Emitted spmvCpu has row/nonzero backedges, loads values and indexed vector elements, performs floating multiply/add, and stores each row result."}
+      ]
+    },
+    {
+      "id": "spmv_deepseek-v4.1-flash-1214-oc-high_omp_r1",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The timed host main dispatches main._omp_fn.0 through GOMP_parallel. That worker carries an iteration counter with a barrier/backedge, distributes rows among threads, traverses each row's CSR elements, performs multiply/add, and stores output. These are the timed worker instructions, distinct from the separate spmvCpu validation worker. Static assessment only.",
+      "source_evidence": [
+        {"file":"spmv/spmv.cpp","ranges":[[49,77],[96,113]],"claim":"CSR construction records row starts and terminal n; row routine loops over the row's full delimiter span, accumulates sparse value times dense vector, and stores output; row loop is OpenMP parallelized."},
+        {"file":"spmv/spmv.cpp","ranges":[[227,257]],"claim":"Timed region loops iterations and schedules all numRows through omp-for, with output available for print/validation after the timer."}
+      ],
+      "compiled_evidence": [
+        {"file":"host-assembly.txt","ranges":[[586,600]],"claim":"Main starts timing, passes main._omp_fn.0 to GOMP_parallel, then takes the ending timestamp."},
+        {"file":"host-assembly.txt","ranges":[[978,1003],[1017,1058],[1063,1076]],"claim":"Timed main worker loops iterations via %ebx and barrier/backedge, assigns row chunks, traverses CSR elements with vmulsd/vaddsd and a nonzero backedge, stores each row output, then advances the row loop."}
+      ]
+    }
+  ]
+}

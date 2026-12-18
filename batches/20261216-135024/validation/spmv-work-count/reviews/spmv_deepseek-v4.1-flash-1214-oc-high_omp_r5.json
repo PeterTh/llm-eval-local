@@ -1,0 +1,106 @@
+{
+  "id": "spmv_deepseek-v4.1-flash-1214-oc-high_omp_r5",
+  "finding": "no_work_count_omission_identified",
+  "summary": "The timed assembly interval dispatches the OpenMP worker once per requested iteration. That worker traverses all rows and CSR entries and stores each output; validation dispatch is outside the timed interval.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          99,
+          112
+        ],
+        [
+          169,
+          176
+        ],
+        [
+          226,
+          233
+        ]
+      ],
+      "claim": "-i value bounds timed calls to a full-row CSR SpMV.",
+      "sha256": "690d6d05a6c9b88ad9b8ebc2c46c824647106dc06d46abb84e06b727d2c2caa8",
+      "git_blob": "9334269778df661be2d6d0345b4995ca6d9eaff0"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          96,
+          109
+        ],
+        [
+          223,
+          232
+        ]
+      ],
+      "claim": "Operator check: complete timing, partition, iteration parameter or output context for the cited path.",
+      "sha256": "690d6d05a6c9b88ad9b8ebc2c46c824647106dc06d46abb84e06b727d2c2caa8",
+      "git_blob": "9334269778df661be2d6d0345b4995ca6d9eaff0"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "The timed clock interval includes GOMP_parallel and its iteration backedge; worker contains multiply, store and row/nonzero backedges.",
+      "complete_dump_sha256": "e8489efadb13cda1faf0b65592ef9715ad7411f9d4213294590eaeea2ba9a56f",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/flash1214-spmv-review-20261218-914684-l9z8gc/executables/spmv_deepseek-v4.1-flash-1214-oc-high_omp_r5/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 581,
+          "last_line": 607,
+          "text": "    199f:\tcall   1160 <std::chrono::_V2::system_clock::now()@plt>\n    19a4:\txor    %r14d,%r14d\n    19a7:\tmov    -0x90(%rbp),%rbx\n    19ae:\tlea    0x5eb(%rip),%r15        # 1fa0 <spmvCpu(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*) [clone ._omp_fn.0]>\n    19b5:\tmov    %rax,-0x180(%rbp)\n    19bc:\tmov    -0x148(%rbp),%eax\n    19c2:\ttest   %eax,%eax\n    19c4:\tje     1a1a <main+0x6ea>\n    19c6:\tmov    %r13,-0x170(%rbp)\n    19cd:\tmov    %r14d,%r13d\n    19d0:\tmov    -0x148(%rbp),%r14d\n    19d7:\tnopw   0x0(%rax,%rax,1)\n    19e0:\tvmovdqa -0x130(%rbp),%ymm1\n    19e8:\txor    %ecx,%ecx\n    19ea:\txor    %edx,%edx\n    19ec:\tmov    %rbx,-0x50(%rbp)\n    19f0:\tmov    -0x138(%rbp),%rsi\n    19f7:\tmov    %r12d,-0x48(%rbp)\n    19fb:\tmov    %r15,%rdi\n    19fe:\tvmovdqa %ymm1,-0x70(%rbp)\n    1a03:\tvzeroupper\n    1a06:\tinc    %r13d\n    1a09:\tcall   1200 <GOMP_parallel@plt>\n    1a0e:\tcmp    %r14d,%r13d\n    1a11:\tjne    19e0 <main+0x6b0>\n    1a13:\tmov    -0x170(%rbp),%r13\n    1a1a:\tcall   1160 <std::chrono::_V2::system_clock::now()@plt>\n"
+        },
+        {
+          "first_line": 947,
+          "last_line": 990,
+          "text": "    1fff:\tinc    %edx\n    2001:\tmov    0x8(%r13),%r12\n    2005:\tmov    0x0(%r13),%rbp\n    2009:\tlea    (%rcx,%rdx,4),%r10\n    200d:\tmov    0x20(%r13),%rdx\n    2011:\tlea    (%rcx,%rax,4),%r11\n    2015:\tlea    (%rdx,%rax,8),%r9\n    2019:\tnopl   0x0(%rax)\n    2020:\tmov    (%r11,%r8,1),%eax\n    2024:\tmov    (%r10,%r8,1),%edx\n    2028:\tcmp    %edx,%eax\n    202a:\tjae    2080 <spmvCpu(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*) [clone ._omp_fn.0]+0xe0>\n    202c:\tdec    %edx\n    202e:\tlea    (%r12,%rax,4),%rsi\n    2032:\tlea    0x0(%rbp,%rax,8),%rcx\n    2037:\tvxorpd %xmm1,%xmm1,%xmm1\n    203b:\tsub    %eax,%edx\n    203d:\txor    %eax,%eax\n    203f:\tnop\n    2040:\tmov    (%rsi,%rax,4),%r13d\n    2044:\tvmovsd (%rdi,%r13,8),%xmm0\n    204a:\tmov    %rax,%r13\n    204d:\tvmulsd (%rcx,%rax,8),%xmm0,%xmm0\n    2052:\tinc    %rax\n    2055:\tvaddsd %xmm0,%xmm1,%xmm1\n    2059:\tcmp    %rdx,%r13\n    205c:\tjne    2040 <spmvCpu(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*) [clone ._omp_fn.0]+0xa0>\n    205e:\tvmovsd %xmm1,(%r9,%r8,2)\n    2064:\tadd    $0x4,%r8\n    2068:\tcmp    %r8,%rbx\n    206b:\tjne    2020 <spmvCpu(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*) [clone ._omp_fn.0]+0x80>\n    206d:\tadd    $0x8,%rsp\n    2071:\tpop    %rbx\n    2072:\tpop    %rbp\n    2073:\tpop    %r12\n    2075:\tpop    %r13\n    2077:\tret\n    2078:\tnopl   0x0(%rax,%rax,1)\n    2080:\tvxorpd %xmm1,%xmm1,%xmm1\n    2084:\tvmovsd %xmm1,(%r9,%r8,2)\n    208a:\tadd    $0x4,%r8\n    208e:\tcmp    %r8,%rbx\n    2091:\tjne    2020 <spmvCpu(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*) [clone ._omp_fn.0]+0x80>\n    2093:\tjmp    206d <spmvCpu(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*) [clone ._omp_fn.0]+0xcd>\n"
+        }
+      ]
+    }
+  ],
+  "source": {
+    "source_path": "20261216-135024/spmv_deepseek-v4.1-flash-1214-oc-high_omp_r5",
+    "source_commit": "6215da45fd8c9e4d4860f5d395d056b80e63041b",
+    "staged_source_sha256": "68e8680b481249c286d991b1d4484dd5b1e8a15d6d1bc44751e0c591d8a335d7"
+  },
+  "binary_sha256": "1ab76c19d9366f9ccd462858684e8fbe0dc14525c8f49604336138de8e7dd561",
+  "binding_sha256": "d375d7a8533db9641bc63fa1330f326cb50b02823519830a63035dffcbf1f899",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "4b5cf467bfb366e26f5625a0384c53b383ef957211b6b6bee0e1f9a0f326f058",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-18T10:12:33Z",
+    "passed": true,
+    "work_count_disagreement": false,
+    "sampled_ids": [
+      "spmv_deepseek-v4.1-flash-1214-oc-high_mpi_r2",
+      "spmv_deepseek-v4.1-flash-1214-oc-high_omp_r5"
+    ],
+    "method": "Checked bindings and actual loop/arithmetic excerpts for all eight. Requested and received revised MPI inline path evidence. Expanded source ranges to include exact command-line, timed entry, rank ownership or store lines. Original and revised submissions retained; no verdict changes. No runtime tests.",
+    "checked_examples": {
+      "mpi_r2": "Source 243-263 rebases a complete CSR slice; 276-284 timed iterations. Assembly 2080-2129 encloses product/add 2115-17, store 2121, NNZ/row/pass branches 2119/2124/2127.",
+      "omp_r5": "Source 96-109 and 223-233 assign every row and repeat the multiplication. Host 581-607 encloses GOMP_parallel with a counter and a backward branch; worker 969-977 retains multiply/add, store and both row and nonzero loops."
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "/root/flash1214_spmv_cpu",
+  "review_started_at": "2026-12-18T10:08:21Z",
+  "review_finished_at": "2026-12-18T10:09:45Z",
+  "review_input_sha256": "0828655317ad73c4f895f42154c4016653eabc0522cff5d814ea9cc319e0dbc2",
+  "pack_sha256": "7095e4f50837220b1965cb31559fa7bdc1e61973490c5ebe4dc227f129902bdc",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

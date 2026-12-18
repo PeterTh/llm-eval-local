@@ -23,6 +23,7 @@ DEFAULT_FIGURE = REPOSITORY_ROOT / "analysis" / "figures" / "8_success_rate_tier
 DEFAULT_TABLE = REPOSITORY_ROOT / "analysis" / "tables" / "8_success_rate_tiers.csv"
 
 MODEL_LABELS = {
+    "deepseek-v4.1-flash-1214-oc-high": "DeepSeek V4.1 Flash 1214 High (OpenCode)",
     "muse-ember-1.1-oc-medium": "Muse Ember 1.1 Medium (OpenCode)",
     "claude-fable-5.1-cc-medium": "Fable 5.1 Medium",
     "beam-1.0-oc-medium": "Beam 1.0 Medium (OpenCode)",
@@ -186,7 +187,7 @@ def configure_plot_style() -> None:
 def draw_figure(summary: pd.DataFrame, path: Path) -> None:
     configure_plot_style()
     height = max(5.5, 0.27 * len(summary) + 1.2)
-    figure, axis = plt.subplots(figsize=(6.5, height))
+    figure, axis = plt.subplots(figsize=(7.1, height))
     y_positions = np.arange(len(summary))
     left = np.zeros(len(summary))
 
@@ -241,7 +242,7 @@ def draw_figure(summary: pd.DataFrame, path: Path) -> None:
         handlelength=2.6,
         columnspacing=1.15,
     )
-    figure.subplots_adjust(left=0.315, right=0.985, bottom=0.09, top=0.945)
+    figure.subplots_adjust(left=0.335, right=0.985, bottom=0.09, top=0.945)
 
     path.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(

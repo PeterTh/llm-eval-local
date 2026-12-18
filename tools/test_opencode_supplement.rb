@@ -3,6 +3,39 @@ require "minitest/autorun"
 require_relative "export_opencode_supplement"
 
 class OpenCodeSupplementTest < Minitest::Test
+  def test_shared_go_route_distinguishes_the_original_and_december_editions
+    route = 'opencode-go/deepseek-v4.1-flash'
+    contract = { 'canonical_id' => 'deepseek/deepseek-v4.1-flash-1214', 'release_date' => '2026-12-14' }
+    assert_equal 'deepseek-v4.1-flash', OpenCodeCatalog.profile_model(route, nil)
+    assert_equal 'deepseek-v4.1-flash-1214', OpenCodeCatalog.profile_model(route, contract)
+    assert_raises(RuntimeError) { OpenCodeCatalog.profile_model('opencode-go/beam-free', contract) }
+    assert_raises(RuntimeError) { OpenCodeCatalog.profile_model(route, contract.merge('release_date' => '2026-09-10')) }
+    assert_raises(RuntimeError) { OpenCodeCatalog.profile_model(route, contract.merge('canonical_id' => 'deepseek/deepseek-v4.1-flash')) }
+  end
+
+  def test_versioned_go_route_requires_one_consistent_admission_per_observation
+    Dir.mktmpdir('opencode-catalog-', '/tmp') do |dir|
+      quota = File.join(dir, 'quota')
+      Dir.mkdir(quota)
+      observations = %w[one two].map { |id| { 'id' => id, 'model' => 'opencode-go/flash' } }
+      contract = { 'canonical_id' => 'vendor/flash-1214', 'release_date' => '2026-12-14',
+                   'recommended_api' => 'chat-completions', 'context' => 1000, 'output' => 500 }
+      campaign = { 'go_catalog_contract' => contract }
+      catalog = contract.except('context', 'output').merge('id' => 'flash', 'limit' => contract.slice('context', 'output'))
+      data = { 'catalog' => catalog, 'allowed' => true, 'available' => true, 'model' => 'opencode-go/flash',
+               'checked_at' => '2026-12-16T13:50:44Z', 'usage' => 'not public' }
+      observations.each { |r| File.write(File.join(quota, r.fetch('id') + '.json'), JSON.generate(data)) }
+      report = OpenCodeCatalog.export(dir, campaign, observations)
+      assert_equal catalog, report.fetch('catalog')
+      refute_includes JSON.generate(report), 'not public'
+      assert_raises(RuntimeError) { OpenCodeCatalog.verify!(campaign, observations, report.merge('admissions' => [])) }
+      assert_raises(RuntimeError) { OpenCodeCatalog.verify!(campaign, observations, report.merge('catalog' => catalog.merge('canonical_id' => 'vendor/flash'))) }
+      catalog['canonical_id'] = 'vendor/flash'
+      File.write(File.join(quota, 'two.json'), JSON.generate(data))
+      assert_raises(RuntimeError) { OpenCodeCatalog.export(dir, campaign, observations) }
+    end
+  end
+
   def test_overlay_inventory_can_be_bound_through_the_checked_manifest
     Dir.mktmpdir('opencode-overlay-', '/tmp') do |source|
       FileUtils.mkdir_p(File.join(source, 'final'))
@@ -88,6 +121,10 @@ class OpenCodeSupplementTest < Minitest::Test
     assert_equal %w[cholesky-representation-sol61], ember.fetch('supplemental_audits')
     assert_equal %w[cholesky-representation-sol61], ember.fetch('decision_overlays')
     assert_nil ember['replica_selection']
+    flash1214 = OpenCodeSupplement.configuration('20261216-135024')
+    assert_equal '6215da45fd8c9e4d4860f5d395d056b80e63041b', flash1214.fetch('original')
+    assert_equal '20261218-deepseek41-flash-1214-opencode-high', flash1214.fetch('audit_id')
+    refute_equal deepseek.fetch('original'), flash1214.fetch('original')
     assert_nil haiku["context_summary"]
     assert_nil haiku["audit_report"]
     assert_nil haiku["supplemental_audits"]
