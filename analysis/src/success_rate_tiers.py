@@ -27,6 +27,7 @@ MODEL_LABELS = {
     "muse-ember-1.1-oc-medium": "Muse Ember 1.1 Medium (OpenCode)",
     "claude-fable-5.1-cc-medium": "Fable 5.1 Medium",
     "beam-1.0-oc-medium": "Beam 1.0 Medium (OpenCode)",
+    "gpt-6.3-astra-medium": "GPT-6.3 Astra Medium",
     "gpt-6.2-astra-medium": "GPT-6.2 Astra Medium",
     "gpt-6.2-sol-medium": "GPT-6.2 Sol Medium",
     "gpt-6.1-terra-ultra": "GPT-6.1 Terra Ultra",

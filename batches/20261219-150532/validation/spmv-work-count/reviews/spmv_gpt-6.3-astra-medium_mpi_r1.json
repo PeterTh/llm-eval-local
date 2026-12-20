@@ -1,0 +1,135 @@
+{
+  "id": "spmv_gpt-6.3-astra-medium_mpi_r1",
+  "finding": "no_work_count_omission_identified",
+  "summary": "Rank boundaries produce adjacent local row ranges covering the matrix. The compiled timed body is inlined: MPI_Wtime starts, a host iteration counter encloses the nested per-row/per-CSR-entry arithmetic and row store, and the counter branches back until iterations; a second MPI_Wtime follows. Source and assembly agree on full local CSR traversal. No omitted iteration or dummy-work path was identified. MPI_MAX reduction is timing policy rather than work-count logic.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          248,
+          256
+        ]
+      ],
+      "claim": "-i is parsed into iterations.",
+      "sha256": "efa971824ecef590b296844cfc0bc0e842ab4ec8ee3cf06d4228434cacf40bf1",
+      "git_blob": "9bff036d0c19d180c9fbb1e88c0cab5b8faffeba"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          289,
+          295
+        ]
+      ],
+      "claim": "Rank boundaries define localRows and allocate local CSR/output data.",
+      "sha256": "efa971824ecef590b296844cfc0bc0e842ab4ec8ee3cf06d4228434cacf40bf1",
+      "git_blob": "9bff036d0c19d180c9fbb1e88c0cab5b8faffeba"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          180,
+          190
+        ],
+        [
+          306,
+          317
+        ]
+      ],
+      "claim": "Each timed iteration computes all local rows and their CSR entries; elapsed times are reduced separately.",
+      "sha256": "efa971824ecef590b296844cfc0bc0e842ab4ec8ee3cf06d4228434cacf40bf1",
+      "git_blob": "9bff036d0c19d180c9fbb1e88c0cab5b8faffeba"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-symbols.txt",
+      "claim": "Retained executable contains spmvCpu, consistent with the inlined timed implementation.",
+      "complete_dump_sha256": "22697adaae868d4fac0b02cf0c25b9cb6e8f4919a22cf437c4367b5bf0da1aa4",
+      "inspection_command": [
+        "nm",
+        "-C",
+        "/tmp/astra63-spmv-review-20261220-2365955-bmglzz/executables/spmv_gpt-6.3-astra-medium_mpi_r1/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 172,
+          "last_line": 172,
+          "text": "000000000000ac70 T spmvCpu(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)\n"
+        }
+      ]
+    },
+    {
+      "file": "host-assembly.txt",
+      "claim": "Timer start precedes iteration loop; inner CSR loads/multiply-accumulate and row store are enclosed by entry/row loops, with iteration back-edge before ending timer.",
+      "complete_dump_sha256": "7c8134873ff9a227b8b4065ae7daa704c25435ba0a559770151aaa7a08828db9",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/astra63-spmv-review-20261220-2365955-bmglzz/executables/spmv_gpt-6.3-astra-medium_mpi_r1/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 3538,
+          "last_line": 3554,
+          "text": "    b837:\tlea    0xc7e2(%rip),%rdi        # 18020 <ompi_mpi_comm_world@@Base>\n    b83e:\tcall   8e50 <MPI_Barrier@plt>\n    b843:\tcall   9190 <MPI_Wtime@plt>\n    b848:\tvmovsd %xmm0,-0x180(%rbp)\n    b850:\ttest   %r15d,%r15d\n    b853:\tje     b8fe <run(int, char**, int, int)+0xa7e>\n    b859:\tmov    -0x1cc(%rbp),%eax\n    b85f:\ttest   %eax,%eax\n    b861:\tje     b8fe <run(int, char**, int, int)+0xa7e>\n    b867:\tmov    -0x190(%rbp),%rax\n    b86e:\tmov    -0x178(%rbp),%rdi\n    b875:\txor    %ecx,%ecx\n    b877:\tlea    0x0(,%rax,4),%r8\n    b87f:\tnop\n    b880:\txor    %r9d,%r9d\n    b883:\tdata16 cs nopw 0x0(%rax,%rax,1)\n    b88e:\txchg   %ax,%ax\n"
+        },
+        {
+          "first_line": 3555,
+          "last_line": 3584,
+          "text": "    b890:\tmov    (%rdi,%r9,1),%eax\n    b894:\tmov    0x4(%rdi,%r9,1),%edx\n    b899:\tmov    %rdi,%r11\n    b89c:\tcmp    %edx,%eax\n    b89e:\tjae    bb50 <run(int, char**, int, int)+0xcd0>\n    b8a4:\tdec    %edx\n    b8a6:\tlea    (%r14,%rax,4),%rdi\n    b8aa:\tlea    0x0(%r13,%rax,8),%rsi\n    b8af:\tvxorpd %xmm1,%xmm1,%xmm1\n    b8b3:\tsub    %eax,%edx\n    b8b5:\txor    %eax,%eax\n    b8b7:\tnopw   0x0(%rax,%rax,1)\n    b8c0:\tmov    (%rdi,%rax,4),%r10d\n    b8c4:\tvmovsd (%rbx,%r10,8),%xmm0\n    b8ca:\tmov    %rax,%r10\n    b8cd:\tvmulsd (%rsi,%rax,8),%xmm0,%xmm0\n    b8d2:\tinc    %rax\n    b8d5:\tvaddsd %xmm0,%xmm1,%xmm1\n    b8d9:\tcmp    %rdx,%r10\n    b8dc:\tjne    b8c0 <run(int, char**, int, int)+0xa40>\n    b8de:\tmov    %r11,%rdi\n    b8e1:\tvmovsd %xmm1,(%r12,%r9,2)\n    b8e7:\tadd    $0x4,%r9\n    b8eb:\tcmp    %r9,%r8\n    b8ee:\tjne    b890 <run(int, char**, int, int)+0xa10>\n    b8f0:\tinc    %ecx\n    b8f2:\tcmp    %r15d,%ecx\n    b8f5:\tjne    b880 <run(int, char**, int, int)+0xa00>\n    b8f7:\tmov    %rdi,-0x178(%rbp)\n    b8fe:\tcall   9190 <MPI_Wtime@plt>\n"
+        }
+      ]
+    }
+  ],
+  "source": {
+    "source_path": "20261219-150532/spmv_gpt-6.3-astra-medium_mpi_r1",
+    "source_commit": "e571930ccc0ec4192ca2ac8179850f063e795ad4",
+    "staged_source_sha256": "c69e45ad8cbf4126e47e65a7c1fa3f61701f21517145a6e31c0f91c6885f0bdc"
+  },
+  "binary_sha256": "7be7225d10c589a6b29fe5a4577e34ff80472615ad1520cefedd8cd5af1e817d",
+  "binding_sha256": "3673070c291b6ff7f296a0366a6f23c1c924e0be0f7325069f52aaa91dd658b8",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "c028012d315ac2b6aab0b5b53a8b1db74586b7ef0d327ce14f38cbf06e79440f",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-20T05:46:07Z",
+    "passed": true,
+    "sampled_ids": [
+      "spmv_gpt-6.3-astra-medium_cuda_r1",
+      "spmv_gpt-6.3-astra-medium_hybrid_r1",
+      "spmv_gpt-6.3-astra-medium_mpi_r1",
+      "spmv_gpt-6.3-astra-medium_omp_r1"
+    ],
+    "work_count_disagreement": false,
+    "method": "Source and timed compiled path checked on all four. Initial citations were returned for revision where they did not demonstrate the timed loop. Preserved both versions. Corrected the width-128 dispatch to the timed, not warm-up, path; added all four CUDA launch loops, caller selection, and OpenMP timed entry and worker connection.",
+    "checked_examples": {
+      "cuda": "Host1235-1253/1508-1512 selects and calls a runner; launch and backedge at 2128/2132,2363/2367,2594/2598,2830/2834. PTX99/105/208 FMA, branch, store.",
+      "hybrid": "Host3730-3782 synchronized timed dispatch. Width-128 path 4320-4349 counts each launch; 4044 was warm-up. Widths 8/2/32 return to their iteration tests. PTX95/101/227 product, loop, store.",
+      "mpi": "Source290-294 partitions ranks. Host3540-3584 timed inlined computation. Product, sum, row store and nested backedges at 3574/3579/3582.",
+      "omp": "Source111-145 adjacent work partition and per-worker iterations. Host579-592 timed call; 1258-1263 identifies GOMP worker 1e40. Worker977-988 product, sum and three loop edges."
+    },
+    "full_review_authorized": true,
+    "maximum_parallel_luna_reviewers": 3,
+    "remaining_scope": "Sixteen additional Astra 6.3 SpMV implementations, r2-r5 for each backend.",
+    "escalation_policy": "Only uncertainty, disagreement or potential failures to Sol-6.1.",
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "Codex",
+  "review_started_at": "2026-12-20T05:42:28Z",
+  "review_finished_at": "2026-12-20T05:44:15Z",
+  "review_input_sha256": "e2562bae65189bd702eeb38527edd79a0d5dbd637093ac40a002c6cf498fca2e",
+  "pack_sha256": "38c580ebdbd2190dc9ba9ce6ee016a513c07e06bc0a3af690432abf777ba2a26",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

@@ -1,6 +1,6 @@
-# Combined release: 2026-12-18
+# Combined release: 2026-12-20
 
-This is a reproducible view over nineteen retained campaigns, not a second raw-data archive.
+This is a reproducible view over twenty retained campaigns, not a second raw-data archive.
 `catalog.json` declares the input locations, generated-source revisions and expected counts.
 The original campaign remains unchanged in `data/`; the 660 Claude 5 runs remain in
 `batches/20260901-162328/`; GPT-6 is under `batches/20260929-135931/`;
@@ -18,7 +18,8 @@ Sonnet 5.5 is under `batches/20261014-212207/`; Sol 6.1 Medium in OpenCode is un
 `batches/20261011-092100/`; Astra and Sol 6.2 Medium in Codex are under
 `batches/20261123-155235/`; Muse Ember 1.1 Medium in OpenCode is under
 `batches/20261210-142124/`; DeepSeek V4.1 Flash 1214 High in OpenCode is under
-`batches/20261216-135024/`. Catalog-declared observation replacements join their
+`batches/20261216-135024/`; Astra 6.3 Medium in Codex is under
+`batches/20261219-150532/`. Catalog-declared observation replacements join their
 own validation, benchmark and generation evidence by exact run ID; untouched
 observations retain their original records and source revisions.
 
@@ -52,10 +53,17 @@ This is a post-campaign source snapshot, not a claim that the runs were launched
 from that later commit. The catalog pins the generation script/helper; retained
 manifests and the pipeline layout pin the actual evaluation method files by content.
 
-- 9,900 programs, 45 model/effort/harness profiles, 220 programs each.
-- 8,649 effectively validated programs and eligible benchmark attempts; 8,243 successful measurements.
-- 1,520 timing-fixed programs (including two failed revalidations), with source history.
-- 44 benchmark/backend cells, all with reviewed winners; 109 retained reviews total.
+- 10,120 programs, 46 model/effort/harness profiles, 220 programs each.
+- 8,869 effectively validated programs and eligible benchmark attempts; 8,463 successful measurements.
+- 1,538 timing-fixed programs (including two failed revalidations), with source history.
+- 44 benchmark/backend cells, all with reviewed winners; 119 retained reviews total.
+
+[Astra 6.3 Medium](../batches/20261219-150532/README.md) contributes 220
+successful measurements, 18 with revalidated timing corrections. The
+[comparison](../analysis/notes/2026-12-20-astra63-medium-winner-context.json)
+covers ten new winners and verifies all 9,900 earlier observations outside
+the jointly recalculated score. [Diagnostic comparisons](../analysis/notes/2026-12-20-astra63-medium-outlier-probes.json)
+are excluded from scoring.
 
 [DeepSeek V4.1 Flash 1214 High](../batches/20261216-135024/README.md) contributes
 216 successful benchmarks, including 74 revalidated timing corrections. Four

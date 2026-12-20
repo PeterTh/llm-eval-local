@@ -1,0 +1,193 @@
+{
+  "id": "spmv_gpt-6.3-astra-medium_omp_r5",
+  "finding": "no_work_count_omission_identified",
+  "summary": "-i is parsed and passed to spmvOpenMP inside the high-resolution-clock interval. Workers derive row boundaries from cumulative CSR work and repeat spmvCpu for each pass, covering the rows as a partition. The emitted worker retains the outer pass backedge and row/nonzero loops with product/accumulate and output store; main launches the parallel worker between clock reads.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          98,
+          108
+        ],
+        [
+          110,
+          146
+        ],
+        [
+          197,
+          209
+        ],
+        [
+          259,
+          267
+        ]
+      ],
+      "claim": "CSR kernel, balanced worker partition and iteration loop, -i handling and timed call.",
+      "sha256": "e05812933d98a8b4b97f29b32dd53100af3b428d71f0f60d7386a0d5a7851749",
+      "git_blob": "29ecbfef560cf426f65b002777b8ba4c8175e823"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "Emitted worker outer iteration and CSR backedges plus product/store; timed main has clock reads enclosing the parallel worker launch.",
+      "complete_dump_sha256": "e876141c4380af400eac20776f2a3b718a426049be2940ccf90a557044af1ab4",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/astra63-spmv-review-20261220-2365955-bmglzz/executables/spmv_gpt-6.3-astra-medium_omp_r5/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 947,
+          "last_line": 1006,
+          "text": "0000000000002010 <spmvOpenMP(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]>:\n    2010:\tendbr64\n    2014:\tpush   %r14\n    2016:\tpush   %r13\n    2018:\tpush   %r12\n    201a:\tmov    %rdi,%r13\n    201d:\tpush   %rbp\n    201e:\tpush   %rbx\n    201f:\tmov    0x30(%rdi),%r12\n    2023:\tmov    0x38(%rdi),%ebp\n    2026:\tmov    0x10(%rdi),%rbx\n    202a:\tcall   1250 <omp_get_thread_num@plt>\n    202f:\tmov    %eax,%r14d\n    2032:\tcall   1280 <omp_get_num_threads@plt>\n    2037:\txor    %edx,%edx\n    2039:\txor    %esi,%esi\n    203b:\tmovslq %r14d,%r8\n    203e:\tmovslq %eax,%r9\n    2041:\timul   %r12,%r8\n    2045:\tmov    %r8,%rax\n    2048:\tdiv    %r9\n    204b:\tmov    0x20(%r13),%rdx\n    204f:\tmov    (%rdx),%edi\n    2051:\tmov    %edi,%r10d\n    2054:\tjmp    207e <spmvOpenMP(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0x6e>\n    2056:\tcs nopw 0x0(%rax,%rax,1)\n    2060:\tmov    %r10d,%edx\n    2063:\tsub    %esi,%edx\n    2065:\tshr    $1,%edx\n    2067:\tlea    (%rdx,%rsi,1),%r11d\n    206b:\tmov    (%rbx,%r11,4),%ecx\n    206f:\tadd    %r11,%rcx\n    2072:\tcmp    %rax,%rcx\n    2075:\tjb     2185 <spmvOpenMP(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0x175>\n    207b:\tmov    %r11d,%r10d\n    207e:\tcmp    %r10d,%esi\n    2081:\tjb     2060 <spmvOpenMP(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0x50>\n    2083:\tlea    (%r12,%r8,1),%rax\n    2087:\txor    %edx,%edx\n    2089:\txor    %r8d,%r8d\n    208c:\tdiv    %r9\n    208f:\tjmp    20be <spmvOpenMP(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0xae>\n    2091:\tdata16 cs nopw 0x0(%rax,%rax,1)\n    209c:\tnopl   0x0(%rax)\n    20a0:\tmov    %edi,%edx\n    20a2:\tsub    %r8d,%edx\n    20a5:\tshr    $1,%edx\n    20a7:\tlea    (%rdx,%r8,1),%r9d\n    20ab:\tmov    (%rbx,%r9,4),%ecx\n    20af:\tadd    %r9,%rcx\n    20b2:\tcmp    %rax,%rcx\n    20b5:\tjb     218e <spmvOpenMP(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0x17e>\n    20bb:\tmov    %r9d,%edi\n    20be:\tcmp    %edi,%r8d\n    20c1:\tjb     20a0 <spmvOpenMP(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0x90>\n    20c3:\ttest   %ebp,%ebp\n    20c5:\tje     2165 <spmvOpenMP(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0x155>\n    20cb:\tmov    %r8d,%r10d\n    20ce:\tmov    %esi,%eax\n    20d0:\tsub    %esi,%r10d\n"
+        },
+        {
+          "first_line": 1007,
+          "last_line": 1063,
+          "text": "    20d3:\tlea    (%rbx,%rax,4),%r9\n    20d7:\tje     2165 <spmvOpenMP(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0x155>\n    20dd:\tmov    0x28(%r13),%rdx\n    20e1:\tmov    %r10d,%r10d\n    20e4:\tmov    0x18(%r13),%rdi\n    20e8:\tmov    0x8(%r13),%r12\n    20ec:\tmov    0x0(%r13),%rbx\n    20f0:\tshl    $0x2,%r10\n    20f4:\txor    %r13d,%r13d\n    20f7:\tlea    (%rdx,%rax,8),%r11\n    20fb:\tnopl   0x0(%rax,%rax,1)\n    2100:\txor    %r8d,%r8d\n    2103:\tdata16 cs nopw 0x0(%rax,%rax,1)\n    210e:\txchg   %ax,%ax\n    2110:\tmov    (%r9,%r8,1),%eax\n    2114:\tmov    0x4(%r9,%r8,1),%edx\n    2119:\tcmp    %edx,%eax\n    211b:\tjae    2170 <spmvOpenMP(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0x160>\n    211d:\tdec    %edx\n    211f:\tlea    (%r12,%rax,4),%rsi\n    2123:\tlea    (%rbx,%rax,8),%rcx\n    2127:\tvxorpd %xmm1,%xmm1,%xmm1\n    212b:\tsub    %eax,%edx\n    212d:\txor    %eax,%eax\n    212f:\tnop\n    2130:\tmov    (%rsi,%rax,4),%r14d\n    2134:\tvmovsd (%rdi,%r14,8),%xmm0\n    213a:\tmov    %rax,%r14\n    213d:\tvmulsd (%rcx,%rax,8),%xmm0,%xmm0\n    2142:\tinc    %rax\n    2145:\tvaddsd %xmm0,%xmm1,%xmm1\n    2149:\tcmp    %rdx,%r14\n    214c:\tjne    2130 <spmvOpenMP(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0x120>\n    214e:\tvmovsd %xmm1,(%r11,%r8,2)\n    2154:\tadd    $0x4,%r8\n    2158:\tcmp    %r8,%r10\n    215b:\tjne    2110 <spmvOpenMP(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0x100>\n    215d:\tinc    %r13d\n    2160:\tcmp    %r13d,%ebp\n    2163:\tjne    2100 <spmvOpenMP(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0xf0>\n    2165:\tpop    %rbx\n    2166:\tpop    %rbp\n    2167:\tpop    %r12\n    2169:\tpop    %r13\n    216b:\tpop    %r14\n    216d:\tret\n    216e:\txchg   %ax,%ax\n    2170:\tvxorpd %xmm1,%xmm1,%xmm1\n    2174:\tvmovsd %xmm1,(%r11,%r8,2)\n    217a:\tadd    $0x4,%r8\n    217e:\tcmp    %r8,%r10\n    2181:\tjne    2110 <spmvOpenMP(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0x100>\n    2183:\tjmp    215d <spmvOpenMP(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0x14d>\n    2185:\tlea    0x1(%r11),%esi\n    2189:\tjmp    207e <spmvOpenMP(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0x6e>\n    218e:\tlea    0x1(%r9),%r8d\n    2192:\tjmp    20be <spmvOpenMP(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0xae>\n"
+        },
+        {
+          "first_line": 593,
+          "last_line": 652,
+          "text": "    19b8:\tcall   1180 <std::chrono::_V2::system_clock::now()@plt>\n    19bd:\tvxorpd %xmm1,%xmm1,%xmm1\n    19c1:\tmov    %rax,%rbx\n    19c4:\tmov    -0xb0(%rbp),%rax\n    19cb:\tmov    %rax,-0x150(%rbp)\n    19d2:\tmov    -0x154(%rbp),%eax\n    19d8:\tmov    %eax,-0x134(%rbp)\n    19de:\tmov    -0x178(%rbp),%rax\n    19e5:\tmov    (%r15,%rax,4),%r12d\n    19e9:\tadd    %rax,%r12\n    19ec:\tmov    -0x15c(%rbp),%eax\n    19f2:\tvcvtsi2sd %rax,%xmm1,%xmm0\n    19f7:\tvmovsd %xmm0,%xmm0,%xmm3\n    19fb:\tvmovsd %xmm0,-0x178(%rbp)\n    1a03:\tvcvtsi2sd %r12,%xmm1,%xmm0\n    1a08:\tvmulsd %xmm3,%xmm0,%xmm0\n    1a0c:\tvmulsd 0x1b34(%rip),%xmm0,%xmm0        # 3548 <_IO_stdin_used+0x548>\n    1a14:\tvxorpd %xmm1,%xmm1,%xmm1\n    1a18:\tvucomisd %xmm0,%xmm1\n    1a1c:\tja     1e9f <main+0xb2f>\n    1a22:\tvsqrtsd %xmm0,%xmm0,%xmm0\n    1a26:\tvmovsd %xmm0,-0x188(%rbp)\n    1a2e:\tcall   1260 <omp_get_max_threads@plt>\n    1a33:\tvmovdqa 0x1b35(%rip),%xmm2        # 3570 <_IO_stdin_used+0x570>\n    1a3b:\tvmovd  -0x134(%rbp),%xmm1\n    1a43:\tvmovsd -0x188(%rbp),%xmm0\n    1a4b:\tmovslq %eax,%rsi\n    1a4e:\tmov    $0x2,%ecx\n    1a53:\tlea    -0x50(%rbp),%rdi\n    1a57:\tvpmaxud %xmm2,%xmm1,%xmm1\n    1a5c:\tvmovq  %rsi,%xmm2\n    1a61:\tvmovd  %xmm1,%eax\n    1a65:\tvcvttsd2si %xmm0,%rdx\n    1a6a:\tcmp    %ecx,%edx\n    1a6c:\tcmovb  %ecx,%edx\n    1a6f:\tvpinsrq $0x1,%rax,%xmm2,%xmm1\n    1a75:\tcmp    %rsi,%rax\n    1a78:\tlea    -0x48(%rbp),%rcx\n    1a7c:\tmov    %rdi,%rax\n    1a7f:\tmov    %edx,%edx\n    1a81:\tvmovdqa %xmm1,-0x50(%rbp)\n    1a86:\tcmovb  %rcx,%rax\n    1a8a:\tmov    %rdx,-0x40(%rbp)\n    1a8e:\tcmp    (%rax),%rdx\n    1a91:\tjae    1a97 <main+0x727>\n    1a93:\tlea    -0x40(%rbp),%rax\n    1a97:\tvmovdqa -0x1b0(%rbp),%ymm7\n    1a9f:\tmov    -0x15c(%rbp),%ecx\n    1aa5:\tlea    -0x134(%rbp),%rdx\n    1aac:\tlea    0x55d(%rip),%rdi        # 2010 <spmvOpenMP(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]>\n    1ab3:\tmov    -0x180(%rbp),%rsi\n    1aba:\tmov    %rdx,-0x70(%rbp)\n    1abe:\tmov    (%rax),%edx\n    1ac0:\tmov    %r12,-0x60(%rbp)\n    1ac4:\tmov    %ecx,-0x58(%rbp)\n    1ac7:\tmov    -0x150(%rbp),%rcx\n    1ace:\tvmovdqa %ymm7,-0x90(%rbp)\n    1ad6:\tmov    %rcx,-0x68(%rbp)\n    1ada:\txor    %ecx,%ecx\n    1adc:\tvzeroupper\n"
+        },
+        {
+          "first_line": 653,
+          "last_line": 654,
+          "text": "    1adf:\tcall   1230 <GOMP_parallel@plt>\n    1ae4:\tcall   1180 <std::chrono::_V2::system_clock::now()@plt>\n"
+        },
+        {
+          "first_line": 1179,
+          "last_line": 1228,
+          "text": "0000000000002330 <spmvCpu(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)>:\n    2330:\tendbr64\n    2334:\ttest   %r8d,%r8d\n    2337:\tje     23d5 <spmvCpu(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)+0xa5>\n    233d:\tmov    %r8d,%r8d\n    2340:\tpush   %r12\n    2342:\tmov    %rdi,%r11\n    2345:\tpush   %rbp\n    2346:\tmov    %r9,%r12\n    2349:\tpush   %rbx\n    234a:\tlea    0x0(,%r8,4),%r9\n    2352:\tmov    %rsi,%rbx\n    2355:\tmov    %rdx,%rbp\n    2358:\tmov    %rcx,%r10\n    235b:\txor    %r8d,%r8d\n    235e:\txchg   %ax,%ax\n    2360:\tmov    0x0(%rbp,%r8,1),%eax\n    2365:\tmov    0x4(%rbp,%r8,1),%ecx\n    236a:\tcmp    %ecx,%eax\n    236c:\tjae    23c0 <spmvCpu(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)+0x90>\n    236e:\tdec    %ecx\n    2370:\tlea    (%rbx,%rax,4),%rdi\n    2374:\tlea    (%r11,%rax,8),%rsi\n    2378:\tvxorpd %xmm1,%xmm1,%xmm1\n    237c:\tsub    %eax,%ecx\n    237e:\txor    %eax,%eax\n    2380:\tmov    (%rdi,%rax,4),%edx\n    2383:\tvmovsd (%r10,%rdx,8),%xmm0\n    2389:\tmov    %rax,%rdx\n    238c:\tvmulsd (%rsi,%rax,8),%xmm0,%xmm0\n    2391:\tinc    %rax\n    2394:\tvaddsd %xmm0,%xmm1,%xmm1\n    2398:\tcmp    %rdx,%rcx\n    239b:\tjne    2380 <spmvCpu(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)+0x50>\n    239d:\tvmovsd %xmm1,(%r12,%r8,2)\n    23a3:\tadd    $0x4,%r8\n    23a7:\tcmp    %r8,%r9\n    23aa:\tjne    2360 <spmvCpu(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)+0x30>\n    23ac:\tpop    %rbx\n    23ad:\tpop    %rbp\n    23ae:\tpop    %r12\n    23b0:\tret\n    23b1:\tdata16 cs nopw 0x0(%rax,%rax,1)\n    23bc:\tnopl   0x0(%rax)\n    23c0:\tvxorpd %xmm1,%xmm1,%xmm1\n    23c4:\tvmovsd %xmm1,(%r12,%r8,2)\n    23ca:\tadd    $0x4,%r8\n    23ce:\tcmp    %r8,%r9\n    23d1:\tjne    2360 <spmvCpu(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)+0x30>\n    23d3:\tjmp    23ac <spmvCpu(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)+0x7c>\n"
+        }
+      ]
+    }
+  ],
+  "source": {
+    "source_path": "20261219-150532/spmv_gpt-6.3-astra-medium_omp_r5",
+    "source_commit": "e571930ccc0ec4192ca2ac8179850f063e795ad4",
+    "staged_source_sha256": "8aac899eee2d16a9efd0561d4162bead3e8f06e305bf4386352adc4d5e293426"
+  },
+  "binary_sha256": "3031017c486f2b844790a1277c16ddd7ef799ef0dffbeb3b25047eb8c9eebf37",
+  "binding_sha256": "1fb9b17e46b546c859461ea5bc10b13450f6a4c8a539f9321246959be232db7a",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "40ec4e23cd4d0deb33b88873761b64013a1794f2b410b855ade8829316870505",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-20T05:52:57Z",
+    "passed": true,
+    "sampled_ids": [
+      "spmv_gpt-6.3-astra-medium_mpi_r2",
+      "spmv_gpt-6.3-astra-medium_mpi_r3",
+      "spmv_gpt-6.3-astra-medium_mpi_r4",
+      "spmv_gpt-6.3-astra-medium_mpi_r5",
+      "spmv_gpt-6.3-astra-medium_omp_r2",
+      "spmv_gpt-6.3-astra-medium_omp_r3",
+      "spmv_gpt-6.3-astra-medium_omp_r4",
+      "spmv_gpt-6.3-astra-medium_omp_r5"
+    ],
+    "work_count_disagreement": false,
+    "method": "Checked source, clock spans and nested emitted loops for each ID. Returned the proposal for timed worker evidence, then completed missing source anchors and split long ranges. No change of verdict.",
+    "examples": {
+      "mpi_r2": {
+        "check": "Host3354-3394: product, store and inner, row, iteration backedges 3384/3388/3392.",
+        "extra": {
+        }
+      },
+      "mpi_r3": {
+        "check": "Rank boundaries include remainders. Host2533-2572 retains product, store, backedges2562/2566/2570.",
+        "extra": {
+        }
+      },
+      "mpi_r4": {
+        "check": "Source clock, loop and call. Host2470-2509 retains loops2499/2503/2507.",
+        "extra": {
+          "spmv/spmv.cpp": [
+            [
+              294,
+              301
+            ]
+          ]
+        }
+      },
+      "mpi_r5": {
+        "check": "Timed multiplyRows call2860, backedge2862, four-row computation and remainder kernel.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              2307,
+              2327
+            ]
+          ],
+          "spmv/spmv.cpp": [
+            [
+              154,
+              164
+            ]
+          ]
+        }
+      },
+      "omp_r2": {
+        "check": "Static schedule; worker product975, store980, backedges979/983/990.",
+        "extra": {
+        }
+      },
+      "omp_r3": {
+        "check": "Source -i and static row loop; outlined worker product966 and backedges970/974/981.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              885,
+              894
+            ]
+          ],
+          "spmv/spmv.cpp": [
+            [
+              191,
+              198
+            ],
+            [
+              123,
+              134
+            ]
+          ]
+        }
+      },
+      "omp_r4": {
+        "check": "Worker2360 selected at779, product and stores, iteration backedge1243.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              1163,
+              1185
+            ]
+          ]
+        }
+      },
+      "omp_r5": {
+        "check": "Cumulative row partition. Store1040, row branch1043, iteration branch1046.",
+        "extra": {
+        }
+      }
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "Codex",
+  "review_started_at": "2026-12-20T05:49:17Z",
+  "review_finished_at": "2026-12-20T05:49:44Z",
+  "review_input_sha256": "abb61f631064c0cfa8a970df0b6fa6081b8e8609efb5deb87daa3e9ef19d68b1",
+  "pack_sha256": "80dff69d5b32e4dac38ed030b458375441a2f48001052fc4db0b854d75b3a2ef",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

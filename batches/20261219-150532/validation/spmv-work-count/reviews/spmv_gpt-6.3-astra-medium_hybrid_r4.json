@@ -1,0 +1,204 @@
+{
+  "id": "spmv_gpt-6.3-astra-medium_hybrid_r4",
+  "finding": "no_work_count_omission_identified",
+  "summary": "The source parses -i into iterations and executes compute() in a counted loop inside the timer. The warm-up and synchronization precede the barrier and start clock. Retained host code has the iteration count test, launch-width selection, CUDA launch configuration, and loop increment/compare/backedge; the dispatch branches resolve to emitted spmv template device stubs. Synchronization occurs before the stop clock. Each rank owns a contiguous floor-boundary slice; grid size is ceil(count/(128/width)), covering local row indices, with row guards. The device kernel loops over CSR entries, performs indexed value/vector products, reduces, and stores each output. PTX has an actual product loop backedge and global output store. No work-count omission or last-iteration shortcut is apparent.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          284,
+          296
+        ],
+        [
+          344,
+          350
+        ],
+        [
+          371,
+          398
+        ]
+      ],
+      "claim": "-i assignment; contiguous rank slice; width-based grid covers local rows; outside-timer warm-up; timed iteration loop invokes compute and synchronizes before stop.",
+      "sha256": "3290717bf2bbba8d35da14c64398af7bb9f5aa3c85dd6c527c7a2d600b8ad5da",
+      "git_blob": "590f11b1e4e913704644bf6b18654c797a654c8e"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          176,
+          198
+        ]
+      ],
+      "claim": "Kernel iterates CSR entries, accumulates products, and stores the completed row result.",
+      "sha256": "3290717bf2bbba8d35da14c64398af7bb9f5aa3c85dd6c527c7a2d600b8ad5da",
+      "git_blob": "590f11b1e4e913704644bf6b18654c797a654c8e"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "Spans show timer start, counted dispatch and loop increment/compare/backedge, synchronization and timer stop; the emitted template device-stub call is retained in the launch branch path.",
+      "complete_dump_sha256": "f85e328ba52a808420192a6d72d3284e0e8cf425a2f9eadf95e52ea461a8a8fd",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/astra63-spmv-review-20261220-2365955-bmglzz/executables/spmv_gpt-6.3-astra-medium_hybrid_r4/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 3029,
+          "last_line": 3055,
+          "text": "    df06:\tcall   b6b0 <MPI_Wtime@plt>\n    df0b:\tmovsd  %xmm0,-0x238(%rbp)\n    df13:\ttest   %ebx,%ebx\n    df15:\tje     dff0 <benchmark(int, char**, int, int)+0xa90>\n    df1b:\tcmp    $0xfff,%r12d\n    df22:\tseta   %dl\n    df25:\tcmp    $0x3f,%r13\n    df29:\tsetbe  %al\n    df2c:\tor     %eax,%edx\n    df2e:\tmov    -0x1a4(%rbp),%eax\n    df34:\tmov    %dl,-0x239(%rbp)\n    df3a:\ttest   %eax,%eax\n    df3c:\tje     dff0 <benchmark(int, char**, int, int)+0xa90>\n    df42:\tcmp    $0x4,%r13\n    df46:\tjbe    ee21 <benchmark(int, char**, int, int)+0x18c1>\n    df4c:\tcmp    $0xc,%r13\n    df50:\tjbe    ed71 <benchmark(int, char**, int, int)+0x1811>\n    df56:\tmov    0x86bcb(%rip),%rax        # 94b28 <libcudart_static_8b9785e1dd14e6b6d7e4b61f0e9994d39e1b6281+0x43>\n    df5d:\txor    %r12d,%r12d\n    df60:\tmov    %rax,-0x1b8(%rbp)\n    df67:\tmov    -0x1b8(%rbp),%rax\n    df6e:\tmov    %rax,%rdx\n    df71:\tcmp    $0x18,%r13\n    df75:\tjbe    e7b8 <benchmark(int, char**, int, int)+0x1258>\n    df7b:\tcmp    $0x1ff,%r13\n    df82:\tja     e750 <benchmark(int, char**, int, int)+0x11f0>\n    df88:\tcmpb   $0x0,-0x239(%rbp)\n"
+        },
+        {
+          "first_line": 3057,
+          "last_line": 3075,
+          "text": "    df95:\tmov    %rax,-0x90(%rbp)\n    df9c:\txor    %r9d,%r9d\n    df9f:\txor    %r8d,%r8d\n    dfa2:\tmov    $0x1,%ecx\n    dfa7:\tmovl   $0x1,-0x88(%rbp)\n    dfb1:\tmov    -0x1a4(%rbp),%eax\n    dfb7:\tadd    $0x3,%eax\n    dfba:\tshr    $0x2,%eax\n    dfbd:\tmov    %eax,-0x70(%rbp)\n    dfc0:\tmovabs $0x100000001,%rax\n    dfca:\tmov    %rax,-0x6c(%rbp)\n    dfce:\tmov    -0x70(%rbp),%rdi\n    dfd2:\tmov    -0x68(%rbp),%esi\n    dfd5:\tcall   254e0 <__cudaPushCallConfiguration>\n    dfda:\ttest   %eax,%eax\n    dfdc:\tje     f050 <benchmark(int, char**, int, int)+0x1af0>\n    dfe2:\tadd    $0x1,%r12d\n    dfe6:\tcmp    %ebx,%r12d\n    dfe9:\tjne    df67 <benchmark(int, char**, int, int)+0xa07>\n"
+        },
+        {
+          "first_line": 3077,
+          "last_line": 3108,
+          "text": "    dff0:\tcall   538b0 <cudaGetLastError>\n    dff5:\ttest   %eax,%eax\n    dff7:\tje     e035 <benchmark(int, char**, int, int)+0xad5>\n    dff9:\tmov    %eax,%edi\n    dffb:\tcall   53cf0 <cudaGetErrorString>\n    e000:\tmov    0xb0079(%rip),%rdi        # be080 <stderr@GLIBC_2.2.5>\n    e007:\tmov    %rax,%r8\n    e00a:\txor    %eax,%eax\n    e00c:\tlea    0x81b6e(%rip),%rcx        # 8fb81 <libcudart_static_166496603f4caf3ceaeafa69020d94ab90cd53d6+0x1>\n    e013:\tlea    0x81c52(%rip),%rdx        # 8fc6c <libcudart_static_166496603f4caf3ceaeafa69020d94ab90cd53d6+0xec>\n    e01a:\tmov    $0x2,%esi\n    e01f:\tcall   b9a0 <__fprintf_chk@plt>\n    e024:\tmov    $0x1,%esi\n    e029:\tlea    0xae850(%rip),%rdi        # bc880 <ompi_mpi_comm_world@@Base>\n    e030:\tcall   b560 <MPI_Abort@plt>\n    e035:\tcall   50b50 <cudaDeviceSynchronize>\n    e03a:\ttest   %eax,%eax\n    e03c:\tje     e07a <benchmark(int, char**, int, int)+0xb1a>\n    e03e:\tmov    %eax,%edi\n    e040:\tcall   53cf0 <cudaGetErrorString>\n    e045:\tmov    0xb0034(%rip),%rdi        # be080 <stderr@GLIBC_2.2.5>\n    e04c:\tmov    %rax,%r8\n    e04f:\txor    %eax,%eax\n    e051:\tlea    0x81b3c(%rip),%rcx        # 8fb94 <libcudart_static_166496603f4caf3ceaeafa69020d94ab90cd53d6+0x14>\n    e058:\tlea    0x81c0d(%rip),%rdx        # 8fc6c <libcudart_static_166496603f4caf3ceaeafa69020d94ab90cd53d6+0xec>\n    e05f:\tmov    $0x2,%esi\n    e064:\tcall   b9a0 <__fprintf_chk@plt>\n    e069:\tmov    $0x1,%esi\n    e06e:\tlea    0xae80b(%rip),%rdi        # bc880 <ompi_mpi_comm_world@@Base>\n    e075:\tcall   b560 <MPI_Abort@plt>\n    e07a:\tcall   b6b0 <MPI_Wtime@plt>\n    e07f:\tsubsd  -0x238(%rbp),%xmm0\n"
+        },
+        {
+          "first_line": 3508,
+          "last_line": 3508,
+          "text": "    e82b:\tcall   c4a0 <__device_stub__Z4spmvILi16EEvPKdPKjS3_S1_jPd(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)>\n"
+        }
+      ]
+    },
+    {
+      "file": "device-ptx.txt",
+      "claim": "Emitted SpMV PTX loads CSR columns/values and vector data, performs FMA accumulation with a loop backedge at line 89, then stores output globally at line 121.",
+      "complete_dump_sha256": "a954cb8e2e92415e737a773e53272a9eafe3869a47fa9dbcd920525720025789",
+      "inspection_command": [
+        "cuobjdump",
+        "--dump-ptx",
+        "/tmp/astra63-spmv-review-20261220-2365955-bmglzz/executables/spmv_gpt-6.3-astra-medium_hybrid_r4/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 75,
+          "last_line": 89,
+          "text": "$L__BB0_3:\nmul.wide.u32 %rd14, %r30, 8;\nadd.s64 %rd15, %rd3, %rd14;\nmul.wide.u32 %rd16, %r30, 4;\nadd.s64 %rd17, %rd2, %rd16;\nld.global.nc.u32 %r17, [%rd17];\nmul.wide.u32 %rd18, %r17, 8;\nadd.s64 %rd19, %rd1, %rd18;\nld.global.nc.f64 %fd8, [%rd19];\nld.global.nc.f64 %fd9, [%rd15];\nfma.rn.f64 %fd16, %fd9, %fd8, %fd16;\nadd.s32 %r30, %r30, 4;\nadd.s32 %r31, %r31, 4;\nsetp.lt.u32 %p3, %r31, %r4;\n@%p3 bra $L__BB0_3;\n"
+        },
+        {
+          "first_line": 113,
+          "last_line": 123,
+          "text": "add.f64 %fd4, %fd12, %fd13;\nsetp.ne.s32 %p8, %r2, 0;\nor.pred %p10, %p8, %p1;\n@%p10 bra $L__BB0_6;\n\ncvta.to.global.u64 %rd20, %rd8;\nmul.wide.u32 %rd21, %r1, 8;\nadd.s64 %rd22, %rd20, %rd21;\nst.global.f64 [%rd22], %fd4;\n\n$L__BB0_6:\n"
+        }
+      ]
+    },
+    {
+      "file": "host-assembly.txt",
+      "claim": "Timed 3029-3107. Path through 3072 reaches width32 stub at3910 returning to the loop test at3074; PTX85/89/121.",
+      "complete_dump_sha256": "f85e328ba52a808420192a6d72d3284e0e8cf425a2f9eadf95e52ea461a8a8fd",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/astra63-spmv-review-20261220-2365955-bmglzz/executables/spmv_gpt-6.3-astra-medium_hybrid_r4/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 3904,
+          "last_line": 3911,
+          "text": "    f050:\tmov    -0x188(%rbp),%r9\n    f057:\tmov    -0x1a4(%rbp),%r8d\n    f05e:\tmov    -0x200(%rbp),%rcx\n    f065:\tmov    -0x1e8(%rbp),%rdx\n    f06c:\tmov    -0x1f0(%rbp),%rsi\n    f073:\tmov    -0x1f8(%rbp),%rdi\n    f07a:\tcall   c5d0 <__device_stub__Z4spmvILi32EEvPKdPKjS3_S1_jPd(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)>\n    f07f:\tjmp    dfe2 <benchmark(int, char**, int, int)+0xa82>\n"
+        },
+        {
+          "first_line": 3475,
+          "last_line": 3509,
+          "text": "    e787:\tmov    -0x68(%rbp),%esi\n    e78a:\tcall   254e0 <__cudaPushCallConfiguration>\n    e78f:\ttest   %eax,%eax\n    e791:\tje     ef3f <benchmark(int, char**, int, int)+0x19df>\n    e797:\tadd    $0x1,%r12d\n    e79b:\tcmp    %r12d,%ebx\n    e79e:\tje     dff0 <benchmark(int, char**, int, int)+0xa90>\n    e7a4:\tmov    -0x1b8(%rbp),%rax\n    e7ab:\tmov    %rax,%rdx\n    e7ae:\tcmp    $0x18,%r13\n    e7b2:\tja     df7b <benchmark(int, char**, int, int)+0xa1b>\n    e7b8:\tmov    %rax,-0x90(%rbp)\n    e7bf:\txor    %r9d,%r9d\n    e7c2:\txor    %r8d,%r8d\n    e7c5:\tmov    $0x1,%ecx\n    e7ca:\tmovl   $0x1,-0x88(%rbp)\n    e7d4:\tmov    -0x1a4(%rbp),%eax\n    e7da:\tadd    $0x7,%eax\n    e7dd:\tshr    $0x3,%eax\n    e7e0:\tmov    %eax,-0x70(%rbp)\n    e7e3:\tmovabs $0x100000001,%rax\n    e7ed:\tmov    %rax,-0x6c(%rbp)\n    e7f1:\tmov    -0x70(%rbp),%rdi\n    e7f5:\tmov    -0x68(%rbp),%esi\n    e7f8:\tcall   254e0 <__cudaPushCallConfiguration>\n    e7fd:\ttest   %eax,%eax\n    e7ff:\tjne    e797 <benchmark(int, char**, int, int)+0x1237>\n    e801:\tmov    -0x188(%rbp),%r9\n    e808:\tmov    -0x1a4(%rbp),%r8d\n    e80f:\tmov    -0x200(%rbp),%rcx\n    e816:\tmov    -0x1e8(%rbp),%rdx\n    e81d:\tmov    -0x1f0(%rbp),%rsi\n    e824:\tmov    -0x1f8(%rbp),%rdi\n    e82b:\tcall   c4a0 <__device_stub__Z4spmvILi16EEvPKdPKjS3_S1_jPd(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)>\n    e830:\tjmp    e797 <benchmark(int, char**, int, int)+0x1237>\n"
+        }
+      ]
+    }
+  ],
+  "source": {
+    "source_path": "20261219-150532/spmv_gpt-6.3-astra-medium_hybrid_r4",
+    "source_commit": "e571930ccc0ec4192ca2ac8179850f063e795ad4",
+    "staged_source_sha256": "12095616551b5b5eb0e3484f1eafa01889c8c9b8a3118b1d20b06863598aaaa9"
+  },
+  "binary_sha256": "ac793a8b086eddc592f8ac9829396e9e46bea809ff8e7e51761706aed96eece6",
+  "binding_sha256": "7e1cf7dc7c4ac65a289707ebf967e2c15ff11651ec2d7060c972a0f27f8aff95",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "a6850916dcf0fda14f6a6b349a002674c4e4be8a2b68c0dac1f07aa2ab28e7a6",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-20T05:54:48Z",
+    "passed": true,
+    "sampled_ids": [
+      "spmv_gpt-6.3-astra-medium_hybrid_r2",
+      "spmv_gpt-6.3-astra-medium_hybrid_r3",
+      "spmv_gpt-6.3-astra-medium_hybrid_r4",
+      "spmv_gpt-6.3-astra-medium_hybrid_r5"
+    ],
+    "work_count_disagreement": false,
+    "method": "Independently checked source rank slices and iterations, timers, in-loop device dispatch, iteration branches, completion and PTX product/store sites for each case. Requested revision of abbreviated dispatch and misaligned section citations. Preserved v1 and v2, extended the citations to connect host branches. No work-count disagreement.",
+    "examples": {
+      "hybrid_r2": {
+        "check": "Host2758-2762 count, 2786-2788 launch and return. Source identifies regular rows plus exceptional tail. PTX stores375/715.",
+        "extra": {
+          "spmv/spmv.cpp": [
+            [
+              380,
+              386
+            ]
+          ]
+        }
+      },
+      "hybrid_r3": {
+        "check": "Timed 4073-4133 with increment and test4091-4093, dispatch4114 and sync4130. PTX105/111/270.",
+        "extra": {
+        }
+      },
+      "hybrid_r4": {
+        "check": "Timed 3029-3107. Path through 3072 reaches width32 stub at3910 returning to the loop test at3074; PTX85/89/121.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              3904,
+              3911
+            ],
+            [
+              3475,
+              3509
+            ]
+          ]
+        }
+      },
+      "hybrid_r5": {
+        "check": "Timed 3838-3882. Width8 stub4076 returns to iteration check4054-4056; width128 stub4549 returns to counter3872; PTX92/127/159.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              4041,
+              4077
+            ],
+            [
+              4542,
+              4558
+            ]
+          ]
+        }
+      }
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "Codex",
+  "review_started_at": "2026-12-20T05:50:21Z",
+  "review_finished_at": "2026-12-20T05:51:20Z",
+  "review_input_sha256": "7aeabaefa99e6def9cbebcc932fbd4712287c1dd94000daf95a34eaab795dc49",
+  "pack_sha256": "513c1c3be84a251b6a9b5a3b3bf87d99348c3acb1e3250070ffe4b85dde60b4e",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

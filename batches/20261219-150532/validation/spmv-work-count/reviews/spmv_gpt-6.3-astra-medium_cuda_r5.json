@@ -1,0 +1,279 @@
+{
+  "id": "spmv_gpt-6.3-astra-medium_cuda_r5",
+  "finding": "no_work_count_omission_identified",
+  "summary": "The CLI stores -i in iterations at spmv.cpp:276-277. Retained host dispatch computes average nnz and chooses kernel specializations 2/4/8/16/32 (host assembly 1526-1547, 1552-1555; source 175-183). The warm-up kernel launch and error check precede start event; timed loop at source 193-198 issues iterations launches before stop. The kernel's row guard and CSR length traversal include four-entry chunks for width 32 plus a tail loop, products and reduction/store (131-159). Host assembly confirms start at b31f, timed launch body b348-b3b1, loop backedge b3b9, and stop at b3d2 (1340-1379). Retained width-32 PTX shows CSR boundaries, column/value/vector loads and FMA products, entry-loop backedges and row store (148-334). No work-count omission identified.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          131,
+          159
+        ],
+        [
+          175,
+          198
+        ],
+        [
+          270,
+          278
+        ],
+        [
+          323,
+          334
+        ]
+      ],
+      "claim": "-i parse; width-selected ceil-divided grid; warm-up before start, exactly iterations kernel launches inside events; kernel performs complete CSR product/reduction/store per row.",
+      "sha256": "15f71eb4d1873aa769235300761ac95d0cc9568f9c1cf9d27196c3648ba769cd",
+      "git_blob": "49684fc20f025a5a80757d8f865cb7dd17314bf0"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "Retained width dispatch selects kernel function pointers (2/4/8/16/32); warm-up call and check precede start, the event-bracketed requested launch loop increments and branches back at b3b9, then records stop.",
+      "complete_dump_sha256": "7c87fa8f2cf60ae9b862202d32b954343d29b951cc87c9db99d1cca93e3faa44",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/astra63-spmv-review-20261220-2365955-bmglzz/executables/spmv_gpt-6.3-astra-medium_cuda_r5/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 1526,
+          "last_line": 1547,
+          "text": "    b687:\tmov    0xb8(%rsp),%rax\n    b68f:\tmov    0x70(%rsp),%rcx\n    b694:\txor    %edx,%edx\n    b696:\tsub    %rcx,%rax\n    b699:\tsar    $0x3,%rax\n    b69d:\tdiv    %rbp\n    b6a0:\tcmp    $0x2,%rax\n    b6a4:\tjbe    b857 <main+0xc47>\n    b6aa:\tcmp    $0x6,%rax\n    b6ae:\tjbe    b6f7 <main+0xae7>\n    b6b0:\tcmp    $0xc,%rax\n    b6b4:\tjbe    b846 <main+0xc36>\n    b6ba:\tcmp    $0x19,%rax\n    b6be:\tlea    0xfbb(%rip),%rdx        # c680 <void spmvKernel<16>(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)>\n    b6c5:\tsbb    %ecx,%ecx\n    b6c7:\tand    $0xfffffff0,%ecx\n    b6ca:\tadd    $0x20,%ecx\n    b6cd:\tcmp    $0x19,%rax\n    b6d1:\tlea    0xe78(%rip),%rax        # c550 <void spmvKernel<32>(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)>\n    b6d8:\tcmovb  %rdx,%rax\n    b6dc:\tmov    %rax,%r15\n    b6df:\tjmp    b703 <main+0xaf3>\n"
+        },
+        {
+          "first_line": 1552,
+          "last_line": 1565,
+          "text": "    b6f7:\tmov    $0x4,%ecx\n    b6fc:\tlea    0xbed(%rip),%r15        # c2f0 <void spmvKernel<4>(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)>\n    b703:\tmov    0x50(%rsp),%eax\n    b707:\txor    %edx,%edx\n    b709:\tlea    -0x1(%rax),%r13d\n    b70d:\tmov    $0x80,%eax\n    b712:\tidiv   %ecx\n    b714:\txor    %edx,%edx\n    b716:\tmov    %eax,%esi\n    b718:\tmov    %r13d,%eax\n    b71b:\tdiv    %esi\n    b71d:\tmov    %eax,%r13d\n    b720:\tadd    $0x1,%r13d\n    b724:\tjmp    b253 <main+0x643>\n"
+        },
+        {
+          "first_line": 1312,
+          "last_line": 1345,
+          "text": "    b27d:\ttest   %ebx,%ebx\n    b27f:\tje     b315 <main+0x705>\n    b285:\tmov    $0x2000001,%edx\n    b28a:\txor    %r9d,%r9d\n    b28d:\txor    %r8d,%r8d\n    b290:\tmov    $0x1,%ecx\n    b295:\tmovabs $0x100000001,%rax\n    b29f:\tmov    %r13d,0xa4(%rsp)\n    b2a7:\tmov    0x858ca(%rip),%r12        # 90b78 <libcudart_static_17cb5f807914dde50de9f48427f24567f09ed95c+0x70>\n    b2ae:\tshl    $0x7,%rdx\n    b2b2:\tmov    %rax,0xa8(%rsp)\n    b2ba:\tmov    0xa4(%rsp),%rdi\n    b2c2:\tmov    0xac(%rsp),%esi\n    b2c9:\tmov    %r12,0x98(%rsp)\n    b2d1:\tmovl   $0x1,0xa0(%rsp)\n    b2dc:\tcall   20b50 <__cudaPushCallConfiguration>\n    b2e1:\ttest   %eax,%eax\n    b2e3:\tjne    b308 <main+0x6f8>\n    b2e5:\tmov    0x80(%rsp),%r9\n    b2ed:\tmov    0x50(%rsp),%r8d\n    b2f2:\tmov    0x20(%rsp),%rcx\n    b2f7:\tmov    0x18(%rsp),%rdx\n    b2fc:\tmov    0x8(%rsp),%rsi\n    b301:\tmov    (%rsp),%rdi\n    b305:\tcall   *%r15\n    b308:\tcall   4ef20 <cudaGetLastError>\n    b30d:\ttest   %eax,%eax\n    b30f:\tjne    ba6a <main+0xe5a>\n    b315:\tmov    0x88(%rsp),%rdi\n    b31d:\txor    %esi,%esi\n    b31f:\tcall   757a0 <cudaEventRecord>\n    b324:\tmov    %eax,%ebp\n    b326:\ttest   %eax,%eax\n    b328:\tjne    ba49 <main+0xe39>\n"
+        },
+        {
+          "first_line": 1346,
+          "last_line": 1379,
+          "text": "    b32e:\tmov    0x85843(%rip),%r12        # 90b78 <libcudart_static_17cb5f807914dde50de9f48427f24567f09ed95c+0x70>\n    b335:\tmovabs $0x100000001,%r14\n    b33f:\ttest   %ebx,%ebx\n    b341:\tje     b3bb <main+0x7ab>\n    b343:\tnopl   0x0(%rax,%rax,1)\n    b348:\tmov    %r12,%rdx\n    b34b:\txor    %r9d,%r9d\n    b34e:\txor    %r8d,%r8d\n    b351:\tmov    $0x1,%ecx\n    b356:\tmov    %r14,0xa8(%rsp)\n    b35e:\tmov    0xac(%rsp),%esi\n    b365:\tmov    %r13d,0xa4(%rsp)\n    b36d:\tmov    0xa4(%rsp),%rdi\n    b375:\tmov    %r12,0x98(%rsp)\n    b37d:\tmovl   $0x1,0xa0(%rsp)\n    b388:\tcall   20b50 <__cudaPushCallConfiguration>\n    b38d:\ttest   %eax,%eax\n    b38f:\tjne    b3b4 <main+0x7a4>\n    b391:\tmov    0x80(%rsp),%r9\n    b399:\tmov    0x2c(%rsp),%r8d\n    b39e:\tmov    0x20(%rsp),%rcx\n    b3a3:\tmov    0x18(%rsp),%rdx\n    b3a8:\tmov    0x8(%rsp),%rsi\n    b3ad:\tmov    (%rsp),%rdi\n    b3b1:\tcall   *%r15\n    b3b4:\tadd    $0x1,%ebp\n    b3b7:\tcmp    %ebp,%ebx\n    b3b9:\tjne    b348 <main+0x738>\n    b3bb:\tcall   4ef20 <cudaGetLastError>\n    b3c0:\ttest   %eax,%eax\n    b3c2:\tjne    ba24 <main+0xe14>\n    b3c8:\tmov    0x90(%rsp),%rdi\n    b3d0:\txor    %esi,%esi\n    b3d2:\tcall   757a0 <cudaEventRecord>\n"
+        }
+      ]
+    },
+    {
+      "file": "device-ptx.txt",
+      "claim": "Emitted width-32 kernel maps rows, reads CSR limits and indices, loads values/vector and accumulates products in a repeated loop with backedge, then stores output.",
+      "complete_dump_sha256": "d254aea25bc141ec770a5d02a7407fa3f000eebfbba4c886a43020b0cfc9cb67",
+      "inspection_command": [
+        "cuobjdump",
+        "--dump-ptx",
+        "/tmp/astra63-spmv-review-20261220-2365955-bmglzz/executables/spmv_gpt-6.3-astra-medium_cuda_r5/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 172,
+          "last_line": 196,
+          "text": "mov.u32 %r19, %ntid.x;\nshr.u32 %r20, %r19, 5;\nmov.u32 %r21, %ctaid.x;\nmov.u32 %r22, %tid.x;\nshr.u32 %r23, %r22, 5;\nmad.lo.s32 %r1, %r20, %r21, %r23;\nand.b32 %r2, %r22, 31;\nsetp.ge.u32 %p1, %r1, %r18;\nmov.f64 %fd37, 0d0000000000000000;\n@%p1 bra $L__BB1_8;\n\ncvta.to.global.u64 %rd9, %rd4;\nmul.wide.u32 %rd10, %r1, 4;\nadd.s64 %rd11, %rd9, %rd10;\nadd.s32 %r24, %r1, 1;\nmul.wide.u32 %rd12, %r24, 4;\nadd.s64 %rd13, %rd9, %rd12;\nld.global.nc.u32 %r25, [%rd13];\nld.global.nc.u32 %r3, [%rd11];\nsub.s32 %r4, %r25, %r3;\nor.b32 %r62, %r2, 96;\nsetp.ge.u32 %p2, %r62, %r4;\nmov.f64 %fd37, 0d0000000000000000;\nmov.u32 %r65, %r2;\n@%p2 bra $L__BB1_5;\n"
+        },
+        {
+          "first_line": 201,
+          "last_line": 248,
+          "text": "$L__BB1_3:\nmul.wide.u32 %rd14, %r61, 8;\nadd.s64 %rd15, %rd3, %rd14;\nmul.wide.u32 %rd16, %r61, 4;\nadd.s64 %rd17, %rd2, %rd16;\nld.global.nc.u32 %r26, [%rd17];\nmul.wide.u32 %rd18, %r26, 8;\nadd.s64 %rd19, %rd1, %rd18;\nld.global.nc.f64 %fd11, [%rd19];\nld.global.nc.f64 %fd12, [%rd15];\nfma.rn.f64 %fd13, %fd12, %fd11, %fd37;\nadd.s32 %r27, %r61, 32;\nmul.wide.u32 %rd20, %r27, 8;\nadd.s64 %rd21, %rd3, %rd20;\nmul.wide.u32 %rd22, %r27, 4;\nadd.s64 %rd23, %rd2, %rd22;\nld.global.nc.u32 %r28, [%rd23];\nmul.wide.u32 %rd24, %r28, 8;\nadd.s64 %rd25, %rd1, %rd24;\nld.global.nc.f64 %fd14, [%rd25];\nld.global.nc.f64 %fd15, [%rd21];\nfma.rn.f64 %fd16, %fd15, %fd14, %fd13;\nadd.s32 %r29, %r61, 64;\nmul.wide.u32 %rd26, %r29, 8;\nadd.s64 %rd27, %rd3, %rd26;\nmul.wide.u32 %rd28, %r29, 4;\nadd.s64 %rd29, %rd2, %rd28;\nld.global.nc.u32 %r30, [%rd29];\nmul.wide.u32 %rd30, %r30, 8;\nadd.s64 %rd31, %rd1, %rd30;\nld.global.nc.f64 %fd17, [%rd31];\nld.global.nc.f64 %fd18, [%rd27];\nfma.rn.f64 %fd19, %fd18, %fd17, %fd16;\nadd.s32 %r31, %r61, 96;\nmul.wide.u32 %rd32, %r31, 8;\nadd.s64 %rd33, %rd3, %rd32;\nmul.wide.u32 %rd34, %r31, 4;\nadd.s64 %rd35, %rd2, %rd34;\nld.global.nc.u32 %r32, [%rd35];\nmul.wide.u32 %rd36, %r32, 8;\nadd.s64 %rd37, %rd1, %rd36;\nld.global.nc.f64 %fd20, [%rd37];\nld.global.nc.f64 %fd21, [%rd33];\nfma.rn.f64 %fd37, %fd21, %fd20, %fd19;\nadd.s32 %r61, %r61, 128;\nadd.s32 %r62, %r62, 128;\nsetp.lt.u32 %p3, %r62, %r4;\n@%p3 bra $L__BB1_3;\n"
+        },
+        {
+          "first_line": 258,
+          "last_line": 272,
+          "text": "$L__BB1_7:\nmul.wide.u32 %rd38, %r64, 8;\nadd.s64 %rd39, %rd3, %rd38;\nmul.wide.u32 %rd40, %r64, 4;\nadd.s64 %rd41, %rd2, %rd40;\nld.global.nc.u32 %r33, [%rd41];\nmul.wide.u32 %rd42, %r33, 8;\nadd.s64 %rd43, %rd1, %rd42;\nld.global.nc.f64 %fd22, [%rd43];\nld.global.nc.f64 %fd23, [%rd39];\nfma.rn.f64 %fd37, %fd23, %fd22, %fd37;\nadd.s32 %r64, %r64, 32;\nadd.s32 %r65, %r65, 32;\nsetp.lt.u32 %p5, %r65, %r4;\n@%p5 bra $L__BB1_7;\n"
+        },
+        {
+          "first_line": 327,
+          "last_line": 334,
+          "text": "setp.ne.s32 %p16, %r2, 0;\nor.pred %p18, %p16, %p1;\n@%p18 bra $L__BB1_10;\n\ncvta.to.global.u64 %rd44, %rd5;\nmul.wide.u32 %rd45, %r1, 8;\nadd.s64 %rd46, %rd44, %rd45;\nst.global.f64 [%rd46], %fd7;\n"
+        }
+      ]
+    },
+    {
+      "file": "host-assembly.txt",
+      "claim": "Warm-up1336 precedes event1342; kernel call1370 and backedge1373 before event1379. PTX211/248/268/272 and store334.",
+      "complete_dump_sha256": "7c87fa8f2cf60ae9b862202d32b954343d29b951cc87c9db99d1cca93e3faa44",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/astra63-spmv-review-20261220-2365955-bmglzz/executables/spmv_gpt-6.3-astra-medium_cuda_r5/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 2261,
+          "last_line": 2264,
+          "text": "    c2b8:\tmov    0x60(%rsp),%edx\n    c2bc:\tlea    0x90(%rsp),%r9\n    c2c4:\tcall   762d0 <cudaLaunchKernel>\n    c2c9:\tpop    %rax\n"
+        },
+        {
+          "first_line": 2322,
+          "last_line": 2325,
+          "text": "    c3e8:\tmov    0x60(%rsp),%edx\n    c3ec:\tlea    0x90(%rsp),%r9\n    c3f4:\tcall   762d0 <cudaLaunchKernel>\n    c3f9:\tpop    %rax\n"
+        },
+        {
+          "first_line": 2383,
+          "last_line": 2386,
+          "text": "    c518:\tmov    0x60(%rsp),%edx\n    c51c:\tlea    0x90(%rsp),%r9\n    c524:\tcall   762d0 <cudaLaunchKernel>\n    c529:\tpop    %rax\n"
+        },
+        {
+          "first_line": 2444,
+          "last_line": 2447,
+          "text": "    c648:\tmov    0x60(%rsp),%edx\n    c64c:\tlea    0x90(%rsp),%r9\n    c654:\tcall   762d0 <cudaLaunchKernel>\n    c659:\tpop    %rax\n"
+        },
+        {
+          "first_line": 2505,
+          "last_line": 2508,
+          "text": "    c778:\tmov    0x60(%rsp),%edx\n    c77c:\tlea    0x90(%rsp),%r9\n    c784:\tcall   762d0 <cudaLaunchKernel>\n    c789:\tpop    %rax\n"
+        }
+      ]
+    }
+  ],
+  "source": {
+    "source_path": "20261219-150532/spmv_gpt-6.3-astra-medium_cuda_r5",
+    "source_commit": "e571930ccc0ec4192ca2ac8179850f063e795ad4",
+    "staged_source_sha256": "2395735cf21b9c6061bfc019b2d04508c5a24ce14a851be57a33e8579ed6485a"
+  },
+  "binary_sha256": "95ec2a6324022c97f1fb43abb4be25dfd06bb133969758ce84ef17d87465acac",
+  "binding_sha256": "bf4c357cdacb3d95164873957c3fd8424fffc1ff4a23bc2d98f9d88aacdd0426",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "962531b568c2fd82d9473e2fd0a552be34d5d7b8cf9c2deba12e37ab4c53911c",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-20T05:53:53Z",
+    "passed": true,
+    "sampled_ids": [
+      "spmv_gpt-6.3-astra-medium_cuda_r2",
+      "spmv_gpt-6.3-astra-medium_cuda_r3",
+      "spmv_gpt-6.3-astra-medium_cuda_r4",
+      "spmv_gpt-6.3-astra-medium_cuda_r5"
+    ],
+    "work_count_disagreement": false,
+    "method": "Verified parsed -i, timed dispatch, emitted loop control and device arithmetic/store for each. Required precise replacement of approximate source citations. Added the other emitted width-specific dispatch paths to the retained ranges; split longer spans.",
+    "examples": {
+      "cuda_r2": {
+        "check": "Host2265-2293 times launch loop; alternative widths rejoin common exit, using stubs at 2402,2414,2471,2528. PTX395/401/487 FMA, loop, store.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              2269,
+              2283
+            ],
+            [
+              2370,
+              2393
+            ],
+            [
+              2406,
+              2417
+            ],
+            [
+              2441,
+              2474
+            ],
+            [
+              2498,
+              2531
+            ]
+          ]
+        }
+      },
+      "cuda_r3": {
+        "check": "Indirect timed call1267 dispatches 1/8/128/32, emitted launch backedges2221/2351/2478/2607. PTX525/531/616.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              1222,
+              1232
+            ],
+            [
+              2346,
+              2351
+            ],
+            [
+              2473,
+              2478
+            ],
+            [
+              2602,
+              2607
+            ]
+          ]
+        }
+      },
+      "cuda_r4": {
+        "check": "Timed indirect call1288 after warm-up1268; backedges2182,2319,2456,2590,2726. PTX826/874/905.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              1231,
+              1235
+            ],
+            [
+              2314,
+              2319
+            ],
+            [
+              2451,
+              2456
+            ],
+            [
+              2585,
+              2590
+            ],
+            [
+              2721,
+              2726
+            ]
+          ]
+        }
+      },
+      "cuda_r5": {
+        "check": "Warm-up1336 precedes event1342; kernel call1370 and backedge1373 before event1379. PTX211/248/268/272 and store334.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              2261,
+              2264
+            ],
+            [
+              2322,
+              2325
+            ],
+            [
+              2383,
+              2386
+            ],
+            [
+              2444,
+              2447
+            ],
+            [
+              2505,
+              2508
+            ]
+          ]
+        }
+      }
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "Codex",
+  "review_started_at": "2026-12-20T05:49:48Z",
+  "review_finished_at": "2026-12-20T05:50:45Z",
+  "review_input_sha256": "0b31bf4098160ef6c3b75cad9f093f5ac74baef9dc44409c29a810634d442c7a",
+  "pack_sha256": "0a49b66a3905ffab84efe8920df2a5285e21ce2b4a056adaf9ff5eb767159476",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

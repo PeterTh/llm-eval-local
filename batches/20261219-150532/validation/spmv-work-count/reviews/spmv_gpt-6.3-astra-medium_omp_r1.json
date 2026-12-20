@@ -1,0 +1,171 @@
+{
+  "id": "spmv_gpt-6.3-astra-medium_omp_r1",
+  "finding": "no_work_count_omission_identified",
+  "summary": "spmvParallel runs inside the measured start/end interval and receives parsed iterations. Each OpenMP worker gets adjacent row boundaries; worker loop iterates the requested count and processes its assigned rows, including CSR entry loads, multiply-accumulate, and output stores. The per-thread partitions cover the row domain. Retained worker assembly visibly has CSR, row, and iteration back-edges. No work-count omission or dummy-work path was identified.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          202,
+          210
+        ]
+      ],
+      "claim": "-i is parsed into iterations.",
+      "sha256": "4ed54c6d90477fa07dc6b58f56ce0077a625abcd46c72d1bfd781def7f9bc471",
+      "git_blob": "a8e6fb9a9b9f1765376280122b4d301aeeac967f"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          111,
+          123
+        ],
+        [
+          125,
+          145
+        ]
+      ],
+      "claim": "rowBoundary partitions rows across the OpenMP team; each nonempty assigned range is processed for every iteration with CSR traversal.",
+      "sha256": "4ed54c6d90477fa07dc6b58f56ce0077a625abcd46c72d1bfd781def7f9bc471",
+      "git_blob": "a8e6fb9a9b9f1765376280122b4d301aeeac967f"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          259,
+          267
+        ]
+      ],
+      "claim": "Call carrying iterations is inside the measured interval.",
+      "sha256": "4ed54c6d90477fa07dc6b58f56ce0077a625abcd46c72d1bfd781def7f9bc471",
+      "git_blob": "a8e6fb9a9b9f1765376280122b4d301aeeac967f"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          98,
+          106
+        ]
+      ],
+      "claim": "Worker routine computes each CSR row and stores its result.",
+      "sha256": "4ed54c6d90477fa07dc6b58f56ce0077a625abcd46c72d1bfd781def7f9bc471",
+      "git_blob": "a8e6fb9a9b9f1765376280122b4d301aeeac967f"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-symbols.txt",
+      "claim": "Retained spmvParallel, worker clone and spmvCpu symbols are present.",
+      "complete_dump_sha256": "925ba0544107a47eeb9a5e29687b72bc935c74bd8fb7fd0e8d03cb5c82a5c475",
+      "inspection_command": [
+        "nm",
+        "-C",
+        "/tmp/astra63-spmv-review-20261220-2365955-bmglzz/executables/spmv_gpt-6.3-astra-medium_omp_r1/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 11,
+          "last_line": 17,
+          "text": "0000000000002280 T spmvParallel(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int)\n0000000000001e40 t spmvParallel(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]\n0000000000002680 W void print_results<double>(std::vector<double, std::allocator<double> > const&, char const*)\n00000000000023a0 T verifyResults(double const*, double const*, unsigned int)\n0000000000002030 T initRandomMatrix(unsigned int*, unsigned int*, unsigned int, unsigned int)\n0000000000001fe0 T fill(double*, unsigned int, double)\n0000000000002170 T spmvCpu(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)\n"
+        }
+      ]
+    },
+    {
+      "file": "host-assembly.txt",
+      "claim": "Measured caller invokes spmvParallel between clock reads.",
+      "complete_dump_sha256": "9e52a2e3f69ce9ae7f815b4639f347dc5b8fae5bac04551dde9104a04b4c23d8",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/astra63-spmv-review-20261220-2365955-bmglzz/executables/spmv_gpt-6.3-astra-medium_omp_r1/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 579,
+          "last_line": 592,
+          "text": "    1927:\tcall   1180 <std::chrono::_V2::system_clock::now()@plt>\n    192c:\tmov    0xd0(%rsp),%rbp\n    1934:\tsub    $0x8,%rsp\n    1938:\tmov    %r14,%rdx\n    193b:\tmov    %rax,0x18(%rsp)\n    1940:\tmov    0x20(%rsp),%ecx\n    1944:\tmov    %r12,%rsi\n    1947:\tmov    %r13,%rdi\n    194a:\tmov    %ebx,%r8d\n    194d:\tmov    %rbp,%r9\n    1950:\tpush   %rcx\n    1951:\tmov    %r15,%rcx\n    1954:\tcall   2280 <spmvParallel(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int)>\n    1959:\tcall   1180 <std::chrono::_V2::system_clock::now()@plt>\n"
+        }
+      ]
+    },
+    {
+      "file": "host-assembly.txt",
+      "claim": "Worker clone computes partition bounds and retains CSR product/store path with CSR-entry, row, and requested-iteration loop back-edges.",
+      "complete_dump_sha256": "9e52a2e3f69ce9ae7f815b4639f347dc5b8fae5bac04551dde9104a04b4c23d8",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/astra63-spmv-review-20261220-2365955-bmglzz/executables/spmv_gpt-6.3-astra-medium_omp_r1/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 886,
+          "last_line": 919,
+          "text": "0000000000001e40 <spmvParallel(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]>:\n    1e40:\tendbr64\n    1e44:\tpush   %r15\n    1e46:\tpush   %r14\n    1e48:\tpush   %r13\n    1e4a:\tpush   %r12\n    1e4c:\tpush   %rbp\n    1e4d:\tpush   %rbx\n    1e4e:\tsub    $0x18,%rsp\n    1e52:\tmov    0x20(%rdi),%r11\n    1e56:\tmov    0x28(%rdi),%r13d\n    1e5a:\tmov    0x10(%rdi),%r14\n    1e5e:\tmov    0x2c(%rdi),%r15d\n    1e62:\tmov    0x18(%rdi),%rbx\n    1e66:\tmov    0x8(%rdi),%rbp\n    1e6a:\tmov    (%rdi),%r12\n    1e6d:\tmov    %r11,0x8(%rsp)\n    1e72:\tcall   1250 <omp_get_thread_num@plt>\n    1e77:\tmov    %eax,(%rsp)\n    1e7a:\tcall   1280 <omp_get_num_threads@plt>\n    1e7f:\txor    %edx,%edx\n    1e81:\tmov    %r13d,%edi\n    1e84:\tmovslq %eax,%r10\n    1e87:\tmov    %r13d,%eax\n    1e8a:\tmovslq (%rsp),%r9\n    1e8e:\txor    %esi,%esi\n    1e90:\tmov    (%r14,%rax,4),%r8d\n    1e94:\tmov    0x8(%rsp),%r11\n    1e99:\tadd    %rax,%r8\n    1e9c:\timul   %r8,%r9\n    1ea0:\tmov    %r8,(%rsp)\n    1ea4:\tmov    %r9,%rax\n    1ea7:\tdiv    %r10\n    1eaa:\tjmp    1ecb <spmvParallel(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0x8b>\n"
+        },
+        {
+          "first_line": 951,
+          "last_line": 988,
+          "text": "    1f14:\tcmp    %r9d,%esi\n    1f17:\tjae    1f94 <spmvParallel(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0x154>\n    1f19:\ttest   %r15d,%r15d\n    1f1c:\tje     1f94 <spmvParallel(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0x154>\n    1f1e:\tmov    %esi,%eax\n    1f20:\tsub    %esi,%r9d\n    1f23:\tlea    (%r11,%rax,8),%r10\n    1f27:\tlea    (%r14,%rax,4),%r8\n    1f2b:\txor    %r11d,%r11d\n    1f2e:\txchg   %ax,%ax\n    1f30:\txor    %edi,%edi\n    1f32:\tdata16 cs nopw 0x0(%rax,%rax,1)\n    1f3d:\tnopl   (%rax)\n    1f40:\tmov    (%r8,%rdi,4),%eax\n    1f44:\tmov    0x4(%r8,%rdi,4),%edx\n    1f49:\tcmp    %edx,%eax\n    1f4b:\tjae    1fb0 <spmvParallel(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0x170>\n    1f4d:\tdec    %edx\n    1f4f:\tlea    0x0(%rbp,%rax,4),%rsi\n    1f54:\tlea    (%r12,%rax,8),%rcx\n    1f58:\tvxorpd %xmm1,%xmm1,%xmm1\n    1f5c:\tsub    %eax,%edx\n    1f5e:\txor    %eax,%eax\n    1f60:\tmov    (%rsi,%rax,4),%r13d\n    1f64:\tvmovsd (%rbx,%r13,8),%xmm0\n    1f6a:\tmov    %rax,%r13\n    1f6d:\tvmulsd (%rcx,%rax,8),%xmm0,%xmm0\n    1f72:\tinc    %rax\n    1f75:\tvaddsd %xmm0,%xmm1,%xmm1\n    1f79:\tcmp    %rdx,%r13\n    1f7c:\tjne    1f60 <spmvParallel(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0x120>\n    1f7e:\tvmovsd %xmm1,(%r10,%rdi,8)\n    1f84:\tinc    %rdi\n    1f87:\tcmp    %r9d,%edi\n    1f8a:\tjb     1f40 <spmvParallel(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0x100>\n    1f8c:\tinc    %r11d\n    1f8f:\tcmp    %r15d,%r11d\n    1f92:\tjb     1f30 <spmvParallel(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]+0xf0>\n"
+        },
+        {
+          "first_line": 1257,
+          "last_line": 1263,
+          "text": "    234a:\tcmp    %eax,%edx\n    234c:\tlea    -0x513(%rip),%rdi        # 1e40 <spmvParallel(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*, unsigned int) [clone ._omp_fn.0]>\n    2353:\tcmovg  %eax,%edx\n    2356:\txor    %ecx,%ecx\n    2358:\tvmovdqa %ymm2,-0x70(%rbp)\n    235d:\tvzeroupper\n    2360:\tcall   1230 <GOMP_parallel@plt>\n"
+        }
+      ]
+    }
+  ],
+  "source": {
+    "source_path": "20261219-150532/spmv_gpt-6.3-astra-medium_omp_r1",
+    "source_commit": "e571930ccc0ec4192ca2ac8179850f063e795ad4",
+    "staged_source_sha256": "779dc658e189663b44d1bbb197b7080171729c0424662bd5b70eeaec6ba0ac8a"
+  },
+  "binary_sha256": "f5d4e872ed152567c63933e6f8b34b7842e11a0b7ab1c6ddbbaf506e55576a25",
+  "binding_sha256": "dfa93830dc96e62ee9ee281717f304db64ba57df37630cbb2a51790b3ba3045f",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "c028012d315ac2b6aab0b5b53a8b1db74586b7ef0d327ce14f38cbf06e79440f",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-20T05:46:07Z",
+    "passed": true,
+    "sampled_ids": [
+      "spmv_gpt-6.3-astra-medium_cuda_r1",
+      "spmv_gpt-6.3-astra-medium_hybrid_r1",
+      "spmv_gpt-6.3-astra-medium_mpi_r1",
+      "spmv_gpt-6.3-astra-medium_omp_r1"
+    ],
+    "work_count_disagreement": false,
+    "method": "Source and timed compiled path checked on all four. Initial citations were returned for revision where they did not demonstrate the timed loop. Preserved both versions. Corrected the width-128 dispatch to the timed, not warm-up, path; added all four CUDA launch loops, caller selection, and OpenMP timed entry and worker connection.",
+    "checked_examples": {
+      "cuda": "Host1235-1253/1508-1512 selects and calls a runner; launch and backedge at 2128/2132,2363/2367,2594/2598,2830/2834. PTX99/105/208 FMA, branch, store.",
+      "hybrid": "Host3730-3782 synchronized timed dispatch. Width-128 path 4320-4349 counts each launch; 4044 was warm-up. Widths 8/2/32 return to their iteration tests. PTX95/101/227 product, loop, store.",
+      "mpi": "Source290-294 partitions ranks. Host3540-3584 timed inlined computation. Product, sum, row store and nested backedges at 3574/3579/3582.",
+      "omp": "Source111-145 adjacent work partition and per-worker iterations. Host579-592 timed call; 1258-1263 identifies GOMP worker 1e40. Worker977-988 product, sum and three loop edges."
+    },
+    "full_review_authorized": true,
+    "maximum_parallel_luna_reviewers": 3,
+    "remaining_scope": "Sixteen additional Astra 6.3 SpMV implementations, r2-r5 for each backend.",
+    "escalation_policy": "Only uncertainty, disagreement or potential failures to Sol-6.1.",
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "Codex",
+  "review_started_at": "2026-12-20T05:42:28Z",
+  "review_finished_at": "2026-12-20T05:44:15Z",
+  "review_input_sha256": "e2562bae65189bd702eeb38527edd79a0d5dbd637093ac40a002c6cf498fca2e",
+  "pack_sha256": "8e1142a538c7931856653788b296fe2663cb09e537f6e2d80b4ee7845b1c9ba8",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

@@ -1,0 +1,395 @@
+{
+  "reviewer": "Codex",
+  "reviewer_model": "gpt-6-luna",
+  "review_started_at": "2026-12-20T05:50:21Z",
+  "review_finished_at": "2026-12-20T05:51:20Z",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0,
+  "reviews": [
+    {
+      "id": "spmv_gpt-6.3-astra-medium_hybrid_r2",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The command-line -i assignment supplies iterations. After an independent synchronized warm-up and an MPI barrier, MPI_Wtime starts the timed region. The host assembly retains the counted-loop increment/compare/backedge and dispatches __device_stub__Z4spmv on each pass; cudaDeviceSynchronize completes queued work before the ending MPI_Wtime. Ranks use [floor(N*rank/ranks), floor(N*(rank+1)/ranks)); grid is ceil(regular/32) plus a tail block, with lane-to-row mapping and bounds guard for regular rows and a separate tail-row path. The kernel performs indexed CSR value/vector products and accumulates to each row result. PTX shows multiply/accumulate, actual loop backedges, and global stores for regular and tail output. No omitted iteration, dummy work, or last-iteration shortcut is evident.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              293,
+              305
+            ],
+            [
+              351,
+              352
+            ],
+            [
+              385,
+              400
+            ]
+          ],
+          "claim": "-i parses into iterations; rank slice is contiguous; the regular/tail grid is formed; warm-up precedes MPI_Wtime; the timed loop launches once per iteration and synchronizes before stop time."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              189,
+              241
+            ]
+          ],
+          "claim": "Kernel maps row lanes, processes CSR entries using values[i]*vec[cols[i]], traverses the variable row length, handles the tail, and stores row output."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              380,
+              386
+            ]
+          ],
+          "claim": "Host2758-2762 count, 2786-2788 launch and return. Source identifies regular rows plus exceptional tail. PTX stores375/715."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              2748,
+              2788
+            ],
+            [
+              2833,
+              2842
+            ]
+          ],
+          "claim": "First range shows timer start, loop increment/limit branch, per-pass CUDA call configuration and actual spmv device-stub call, and backedge; second shows synchronization then timer stop."
+        },
+        {
+          "file": "device-ptx.txt",
+          "ranges": [
+            [
+              260,
+              283
+            ],
+            [
+              364,
+              376
+            ],
+            [
+              700,
+              715
+            ]
+          ],
+          "claim": "Actual SpMV PTX retains accumulation loop backedge and global stores: tail-row output at line 375 and regular-row output at line 715."
+        }
+      ]
+    },
+    {
+      "id": "spmv_gpt-6.3-astra-medium_hybrid_r3",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The -i argument is assigned to iterations at source line 285. A distinct warm-up completes before the barrier and starting MPI_Wtime. The timed host loop increments and compares its counter, chooses the launch variant, calls the actual spmv<128> device stub on this retained path, and branches back until the requested count; device synchronization precedes ending MPI_Wtime. Each rank owns [boundary(rank), boundary(rank+1)), with floor-proportional boundaries. Launch selection covers count rows (with kernel row bounds checks). Device PTX performs indexed CSR value/vector FMA, has a CSR traversal backedge, and stores the reduced output row. No work-count omission or last-iteration shortcut is evident.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              273,
+              285
+            ],
+            [
+              332,
+              365
+            ],
+            [
+              367,
+              376
+            ]
+          ],
+          "claim": "-i assignment; contiguous rank slicing; count-based launch grid selection; separate warm-up; timed counted loop invokes multiply and synchronizes before timer stop."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              168,
+              192
+            ]
+          ],
+          "claim": "The device kernel accumulates CSR products and writes out[row] after the row reduction."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              4073,
+              4115
+            ],
+            [
+              4127,
+              4133
+            ]
+          ],
+          "claim": "Timer start, loop counter increment/compare/backedge, and actual spmv<128> device-stub call appear in the first span; the second shows device synchronization then timer stop."
+        },
+        {
+          "file": "device-ptx.txt",
+          "ranges": [
+            [
+              98,
+              111
+            ],
+            [
+              263,
+              273
+            ]
+          ],
+          "claim": "Emitted entry performs indexed value/vector FMA with a data-dependent loop backedge, then writes the reduced output globally at line 270."
+        }
+      ]
+    },
+    {
+      "id": "spmv_gpt-6.3-astra-medium_hybrid_r4",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The source parses -i into iterations and executes compute() in a counted loop inside the timer. The warm-up and synchronization precede the barrier and start clock. Retained host code has the iteration count test, launch-width selection, CUDA launch configuration, and loop increment/compare/backedge; the dispatch branches resolve to emitted spmv template device stubs. Synchronization occurs before the stop clock. Each rank owns a contiguous floor-boundary slice; grid size is ceil(count/(128/width)), covering local row indices, with row guards. The device kernel loops over CSR entries, performs indexed value/vector products, reduces, and stores each output. PTX has an actual product loop backedge and global output store. No work-count omission or last-iteration shortcut is apparent.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              284,
+              296
+            ],
+            [
+              344,
+              350
+            ],
+            [
+              371,
+              398
+            ]
+          ],
+          "claim": "-i assignment; contiguous rank slice; width-based grid covers local rows; outside-timer warm-up; timed iteration loop invokes compute and synchronizes before stop."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              176,
+              198
+            ]
+          ],
+          "claim": "Kernel iterates CSR entries, accumulates products, and stores the completed row result."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              3029,
+              3055
+            ],
+            [
+              3057,
+              3075
+            ],
+            [
+              3077,
+              3108
+            ],
+            [
+              3508,
+              3508
+            ]
+          ],
+          "claim": "Spans show timer start, counted dispatch and loop increment/compare/backedge, synchronization and timer stop; the emitted template device-stub call is retained in the launch branch path."
+        },
+        {
+          "file": "device-ptx.txt",
+          "ranges": [
+            [
+              75,
+              89
+            ],
+            [
+              113,
+              123
+            ]
+          ],
+          "claim": "Emitted SpMV PTX loads CSR columns/values and vector data, performs FMA accumulation with a loop backedge at line 89, then stores output globally at line 121."
+        },
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              3904,
+              3911
+            ],
+            [
+              3475,
+              3509
+            ]
+          ],
+          "claim": "Timed 3029-3107. Path through 3072 reaches width32 stub at3910 returning to the loop test at3074; PTX85/89/121."
+        }
+      ]
+    },
+    {
+      "id": "spmv_gpt-6.3-astra-medium_hybrid_r5",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The source parses -i into iterations. A distinct warm-up and synchronization precede the barrier and timer. The timed host loop dispatches the selected spmv template stub, increments and compares its counter, and backedges until iterations are exhausted; device synchronization precedes timer stop. The rank slice is contiguous using floor-proportional boundaries, and the selected launch grid covers count rows with kernel guards. The device kernel consumes each row's CSR entries with indexed value/vector FMAs, reduces, and stores output. PTX shows the CSR-loop backedge and a global store in the emitted SpMV entry. No omitted work or last-iteration shortcut identified.",
+      "source_evidence": [
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              253,
+              265
+            ],
+            [
+              312,
+              346
+            ],
+            [
+              349,
+              358
+            ]
+          ],
+          "claim": "-i assignment; contiguous rank partition and selected launch grid; warm-up outside timer; timed counted loop calls launch and synchronizes before timer stop."
+        },
+        {
+          "file": "spmv/spmv.cpp",
+          "ranges": [
+            [
+              159,
+              184
+            ]
+          ],
+          "claim": "Kernel traverses CSR entries, accumulates indexed products, and stores output for each valid row."
+        }
+      ],
+      "compiled_evidence": [
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              3838,
+              3874
+            ],
+            [
+              4075,
+              4077
+            ],
+            [
+              3876,
+              3882
+            ]
+          ],
+          "claim": "Timed loop counter test and launch dispatch, selected template device-stub call, counter increment/backedge, synchronization and timer stop are retained in these spans."
+        },
+        {
+          "file": "device-ptx.txt",
+          "ranges": [
+            [
+              85,
+              95
+            ],
+            [
+              117,
+              127
+            ],
+            [
+              150,
+              161
+            ]
+          ],
+          "claim": "The PTX entry performs CSR value/vector FMA products, retains the CSR traversal backedge at line 127, and stores the completed output globally at line 159."
+        },
+        {
+          "file": "host-assembly.txt",
+          "ranges": [
+            [
+              4041,
+              4077
+            ],
+            [
+              4542,
+              4558
+            ]
+          ],
+          "claim": "Timed 3838-3882. Width8 stub4076 returns to iteration check4054-4056; width128 stub4549 returns to counter3872; PTX92/127/159."
+        }
+      ]
+    }
+  ],
+  "proposal_sha256": "a6850916dcf0fda14f6a6b349a002674c4e4be8a2b68c0dac1f07aa2ab28e7a6",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-20T05:54:48Z",
+    "passed": true,
+    "sampled_ids": [
+      "spmv_gpt-6.3-astra-medium_hybrid_r2",
+      "spmv_gpt-6.3-astra-medium_hybrid_r3",
+      "spmv_gpt-6.3-astra-medium_hybrid_r4",
+      "spmv_gpt-6.3-astra-medium_hybrid_r5"
+    ],
+    "work_count_disagreement": false,
+    "method": "Independently checked source rank slices and iterations, timers, in-loop device dispatch, iteration branches, completion and PTX product/store sites for each case. Requested revision of abbreviated dispatch and misaligned section citations. Preserved v1 and v2, extended the citations to connect host branches. No work-count disagreement.",
+    "examples": {
+      "hybrid_r2": {
+        "check": "Host2758-2762 count, 2786-2788 launch and return. Source identifies regular rows plus exceptional tail. PTX stores375/715.",
+        "extra": {
+          "spmv/spmv.cpp": [
+            [
+              380,
+              386
+            ]
+          ]
+        }
+      },
+      "hybrid_r3": {
+        "check": "Timed 4073-4133 with increment and test4091-4093, dispatch4114 and sync4130. PTX105/111/270.",
+        "extra": {
+        }
+      },
+      "hybrid_r4": {
+        "check": "Timed 3029-3107. Path through 3072 reaches width32 stub at3910 returning to the loop test at3074; PTX85/89/121.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              3904,
+              3911
+            ],
+            [
+              3475,
+              3509
+            ]
+          ]
+        }
+      },
+      "hybrid_r5": {
+        "check": "Timed 3838-3882. Width8 stub4076 returns to iteration check4054-4056; width128 stub4549 returns to counter3872; PTX92/127/159.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              4041,
+              4077
+            ],
+            [
+              4542,
+              4558
+            ]
+          ]
+        }
+      }
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  }
+}

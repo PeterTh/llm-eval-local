@@ -7,16 +7,16 @@ const repositoryName = process.env.GITHUB_REPOSITORY?.split("/")[1];
 const basePath = process.env.GITHUB_ACTIONS === "true" && repositoryName ? `/${repositoryName}/` : "/";
 const batch = "20261123-155235";
 
-test("default selection keeps the Sol 6.1 comparison group alongside GPT-6.2", async ({ page }, testInfo) => {
-  expect(allModelCount - defaultModelCount).toBe(13);
+test("default selection shows the latest Astra and retains the Sol comparison group", async ({ page }, testInfo) => {
+  expect(allModelCount - defaultModelCount).toBe(14);
   expect(totalRunCount).toBe(allModelCount * 220);
   await page.goto(`${basePath}#/tiers`);
   const menu = page.locator(".filter-menu").first();
   await menu.locator("summary").click();
-  for (const name of ["GPT-6.1 Sol Medium", "GPT-6.1 Sol XHigh", "GPT-6.1 Sol Medium (OpenCode)", "GPT-6.2 Astra Medium", "GPT-6.2 Sol Medium"]) {
+  for (const name of ["GPT-6.1 Sol Medium", "GPT-6.1 Sol XHigh", "GPT-6.1 Sol Medium (OpenCode)", "GPT-6.3 Astra Medium", "GPT-6.2 Sol Medium"]) {
     await expect(menu.getByRole("checkbox", { name, exact: true })).toBeChecked();
   }
-  for (const name of ["Fable 5 Medium", "Opus 5 Medium", "Sonnet 5 Medium", "DeepSeek V4 Flash", "GPT-6 Astra Medium", "GPT-6 Sol Medium"]) {
+  for (const name of ["Fable 5 Medium", "Opus 5 Medium", "Sonnet 5 Medium", "DeepSeek V4 Flash", "GPT-6 Astra Medium", "GPT-6.2 Astra Medium", "GPT-6 Sol Medium"]) {
     await expect(menu.getByRole("checkbox", { name, exact: true })).not.toBeChecked();
   }
   await menu.getByRole("button", { name: "All", exact: true }).click();
@@ -56,8 +56,8 @@ test("GPT-6.2 corrected sources and the original build failure remain accessible
   await expect(page.getByRole("link", { name: /Timing-corrected source directory/ })).toHaveCount(0);
 });
 
-test("GPT-6.2 costs use exact native tokens at Standard rates", async ({ page }, testInfo) => {
-  for (const [model, totalCost] of [["gpt-6.2-astra-medium", 142.552352], ["gpt-6.2-sol-medium", 95.6359976]] as const) {
+test("GPT-6.2 and GPT-6.3 costs use exact native tokens at Standard rates", async ({ page }, testInfo) => {
+  for (const [model, totalCost] of [["gpt-6.2-astra-medium", 142.552352], ["gpt-6.2-sol-medium", 95.6359976], ["gpt-6.3-astra-medium", 139.327218]] as const) {
     await page.goto(`${basePath}#/cost?model=${model}`);
     await expect(page.locator(".cost_points path")).toHaveCount(1);
     if (await page.locator(".cost-data").getAttribute("open") === null) {
@@ -84,7 +84,7 @@ test("GPT-6.2 shares the Codex methodology record and documents Standard pricing
   for (const family of ["Astra", "Sol"]) {
     await expect(harness.getByText(`GPT-6.2 ${family} Medium`, { exact: true })).toHaveAttribute("title", new RegExp(`invoked model gpt-6.2-${family.toLowerCase()}; reasoning effort medium`));
   }
-  await expect(page.getByText(/GPT-6.2 uses Standard pricing, excluding the delayed background tier/)).toBeVisible();
+  await expect(page.getByText(/GPT-6.2 and GPT-6.3 use Standard pricing, excluding the delayed background tier/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   await page.screenshot({ path: testInfo.outputPath("gpt62-methodology.png"), fullPage: true });
 });

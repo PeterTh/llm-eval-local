@@ -1,0 +1,283 @@
+{
+  "id": "spmv_gpt-6.3-astra-medium_cuda_r2",
+  "finding": "no_work_count_omission_identified",
+  "summary": "The CLI stores -i in iterations at spmv.cpp:270-271; main calls benchmarkGpu at 328. Source computes blocks=ceil(rows/(128/width)), runs one warm-up before the start event, then launches exactly iterations times before stop (171-185), and each row group traverses [offsets[row], offsets[row+1]) by width, accumulates values[j]*x[columns[j]], reduces, and leader-stores y[row] (135-150). Retained host code dispatches on average row length at 2237-2242 (width 1/4/8/32 as in source 188-192); timed start is at 2265, loop backedge at 2286 and stop at 2293. PTX width-8 specialization shows row mapping, CSR offsets/columns and value/vector loads, product accumulation in the entry loop, its backedge and output store (320-487). The initial launch setup/cudaGetLastError at 2257-2262 is before the timed start and is not counted. No omission identified.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          135,
+          150
+        ],
+        [
+          171,
+          185
+        ],
+        [
+          188,
+          192
+        ],
+        [
+          270,
+          271
+        ],
+        [
+          326,
+          329
+        ]
+      ],
+      "claim": "Kernel row mapping, full CSR traversal and store; ceil-divided grid; warm-up before timed start and iterations launches inside events; -i parse and call site.",
+      "sha256": "32e0ddffee57cac44fd5869aebee559120400f03a01bae52d72e2b0344176914",
+      "git_blob": "3b4c2c54ba4add349cce170fde4b504497a1694a"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "Average-length thresholds dispatch among specialized widths; pre-start warm-up/error check precedes start record; timed loop increments/backedges to launch and reaches stop record only at completion.",
+      "complete_dump_sha256": "5a1268564789762648fdb15a7185c008052f5c5f159d7f8727443796ca3d5518",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/astra63-spmv-review-20261220-2365955-bmglzz/executables/spmv_gpt-6.3-astra-medium_cuda_r2/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 2235,
+          "last_line": 2242,
+          "text": "    c1ba:\tdiv    %r15\n    c1bd:\tlea    -0x1(%rbx),%r15d\n    c1c1:\tcmp    $0x3,%rax\n    c1c5:\tjbe    c518 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x588>\n    c1cb:\tcmp    $0xf,%rax\n    c1cf:\tjbe    c3d0 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x440>\n    c1d5:\tcmp    $0x1f,%rax\n    c1d9:\tja     c618 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x688>\n"
+        },
+        {
+          "first_line": 2260,
+          "last_line": 2268,
+          "text": "    c23a:\tcall   4f2f0 <cudaGetLastError>\n    c23f:\ttest   %eax,%eax\n    c241:\tjne    c815 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x885>\n    c247:\tmov    0x38(%rsp),%rdi\n    c24c:\txor    %esi,%esi\n    c24e:\tcall   75b70 <cudaEventRecord>\n    c253:\tmov    %eax,%ebx\n    c255:\ttest   %eax,%eax\n    c257:\tjne    c823 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x893>\n"
+        },
+        {
+          "first_line": 2284,
+          "last_line": 2295,
+          "text": "    c2ab:\tadd    $0x1,%ebx\n    c2ae:\tcmp    %ebp,%ebx\n    c2b0:\tjb     c270 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x2e0>\n    c2b2:\tnopw   0x0(%rax,%rax,1)\n    c2b8:\tcall   4f2f0 <cudaGetLastError>\n    c2bd:\ttest   %eax,%eax\n    c2bf:\tjne    c815 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x885>\n    c2c5:\tmov    0x40(%rsp),%rdi\n    c2ca:\txor    %esi,%esi\n    c2cc:\tcall   75b70 <cudaEventRecord>\n    c2d1:\ttest   %eax,%eax\n    c2d3:\tjne    c83f <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x8af>\n"
+        },
+        {
+          "first_line": 2395,
+          "last_line": 2405,
+          "text": "    c4a8:\tmov    0x30(%rsp),%r9\n    c4ad:\tmov    0x4(%rsp),%r8d\n    c4b2:\tmov    %r14,%rdx\n    c4b5:\tadd    $0x1,%ebx\n    c4b8:\tmov    0x8(%rsp),%rcx\n    c4bd:\tmov    0x10(%rsp),%rsi\n    c4c2:\tmov    0x18(%rsp),%rdi\n    c4c7:\tcall   ba40 <__device_stub__Z10spmvKernelILj8EEvPKdPKjS3_S1_jPd(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)>\n    c4cc:\tcmp    %ebp,%ebx\n    c4ce:\tjb     c270 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x2e0>\n    c4d4:\tjmp    c2b8 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x328>\n"
+        }
+      ]
+    },
+    {
+      "file": "device-ptx.txt",
+      "claim": "Emitted width-8 kernel maps rows, reads CSR boundaries and per-entry column/value/vector data, performs FMA in a backedge loop, reduces and stores the row result.",
+      "complete_dump_sha256": "b72e7ee7746960a2fec3ac69bf6bd32c1dd5c684a1ca5ace1e4f434383e9e6d8",
+      "inspection_command": [
+        "cuobjdump",
+        "--dump-ptx",
+        "/tmp/astra63-spmv-review-20261220-2365955-bmglzz/executables/spmv_gpt-6.3-astra-medium_cuda_r2/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 343,
+          "last_line": 368,
+          "text": "mov.u32 %r4, %ntid.x;\nshr.u32 %r5, %r4, 3;\nmov.u32 %r6, %ctaid.x;\nmov.u32 %r1, %tid.x;\nshr.u32 %r7, %r1, 3;\nmad.lo.s32 %r2, %r5, %r6, %r7;\nsetp.ge.u32 %p1, %r2, %r3;\n@%p1 bra $L__BB2_10;\n\ncvta.to.global.u64 %rd37, %rd32;\nand.b32 %r8, %r1, 7;\nadd.s32 %r9, %r2, 1;\nmul.wide.u32 %rd38, %r9, 4;\nadd.s64 %rd39, %rd37, %rd38;\ncvt.u64.u32 %rd3, %r2;\nmul.wide.u32 %rd40, %r2, 4;\nadd.s64 %rd41, %rd37, %rd40;\nld.global.nc.u32 %r10, [%rd41];\ncvt.u64.u32 %rd4, %r10;\ncvt.u64.u32 %rd5, %r8;\nadd.s64 %rd69, %rd4, %rd5;\nld.global.nc.u32 %r11, [%rd39];\ncvt.u64.u32 %rd7, %r11;\nsetp.ge.u64 %p2, %rd69, %rd7;\nmov.f64 %fd36, 0d0000000000000000;\n@%p2 bra $L__BB2_8;\n"
+        },
+        {
+          "first_line": 388,
+          "last_line": 401,
+          "text": "$L__BB2_4:\n.pragma \"nounroll\";\nld.global.nc.u32 %r12, [%rd67];\nmul.wide.u32 %rd48, %r12, 8;\nadd.s64 %rd49, %rd13, %rd48;\nld.global.nc.f64 %fd13, [%rd49];\nld.global.nc.f64 %fd14, [%rd66];\nfma.rn.f64 %fd36, %fd14, %fd13, %fd36;\nadd.s64 %rd69, %rd69, 8;\nadd.s64 %rd67, %rd67, 32;\nadd.s64 %rd66, %rd66, 64;\nadd.s64 %rd65, %rd65, 1;\nsetp.ne.s64 %p4, %rd65, 0;\n@%p4 bra $L__BB2_4;\n"
+        },
+        {
+          "first_line": 415,
+          "last_line": 445,
+          "text": "$L__BB2_7:\n.pragma \"nounroll\";\nld.global.nc.u32 %r13, [%rd71+-64];\nmul.wide.u32 %rd54, %r13, 8;\nadd.s64 %rd55, %rd25, %rd54;\nld.global.nc.f64 %fd15, [%rd55];\nld.global.nc.f64 %fd16, [%rd70+-128];\nfma.rn.f64 %fd17, %fd16, %fd15, %fd36;\nld.global.nc.u32 %r14, [%rd71+-32];\nmul.wide.u32 %rd56, %r14, 8;\nadd.s64 %rd57, %rd25, %rd56;\nld.global.nc.f64 %fd18, [%rd57];\nld.global.nc.f64 %fd19, [%rd70+-64];\nfma.rn.f64 %fd20, %fd19, %fd18, %fd17;\nld.global.nc.u32 %r15, [%rd71];\nmul.wide.u32 %rd58, %r15, 8;\nadd.s64 %rd59, %rd25, %rd58;\nld.global.nc.f64 %fd21, [%rd59];\nld.global.nc.f64 %fd22, [%rd70];\nfma.rn.f64 %fd23, %fd22, %fd21, %fd20;\nld.global.nc.u32 %r16, [%rd71+32];\nmul.wide.u32 %rd60, %r16, 8;\nadd.s64 %rd61, %rd25, %rd60;\nld.global.nc.f64 %fd24, [%rd61];\nld.global.nc.f64 %fd25, [%rd70+64];\nfma.rn.f64 %fd36, %fd25, %fd24, %fd23;\nadd.s64 %rd71, %rd71, 128;\nadd.s64 %rd70, %rd70, 256;\nadd.s64 %rd69, %rd69, 32;\nsetp.lt.u64 %p6, %rd69, %rd7;\n@%p6 bra $L__BB2_7;\n"
+        },
+        {
+          "first_line": 479,
+          "last_line": 487,
+          "text": "add.f64 %fd8, %fd30, %fd31;\ncvt.u32.u64 %r34, %rd5;\nsetp.ne.s32 %p13, %r34, 0;\n@%p13 bra $L__BB2_10;\n\ncvta.to.global.u64 %rd62, %rd34;\nshl.b64 %rd63, %rd3, 3;\nadd.s64 %rd64, %rd62, %rd63;\nst.global.f64 [%rd64], %fd8;\n"
+        }
+      ]
+    },
+    {
+      "file": "host-assembly.txt",
+      "claim": "Host2265-2293 times launch loop; alternative widths rejoin common exit, using stubs at 2402,2414,2471,2528. PTX395/401/487 FMA, loop, store.",
+      "complete_dump_sha256": "5a1268564789762648fdb15a7185c008052f5c5f159d7f8727443796ca3d5518",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/astra63-spmv-review-20261220-2365955-bmglzz/executables/spmv_gpt-6.3-astra-medium_cuda_r2/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 2269,
+          "last_line": 2283,
+          "text": "    c25d:\tmovabs $0x100000001,%r13\n    c267:\tnopw   0x0(%rax,%rax,1)\n    c270:\tmov    %r13,0x5c(%rsp)\n    c275:\tmov    0x60(%rsp),%esi\n    c279:\txor    %r9d,%r9d\n    c27c:\txor    %r8d,%r8d\n    c27f:\tmov    %r15d,0x58(%rsp)\n    c284:\tmov    0x58(%rsp),%rdi\n    c289:\tmov    %r12,%rdx\n    c28c:\tmov    $0x1,%ecx\n    c291:\tmov    %r12,0x48(%rsp)\n    c296:\tmovl   $0x1,0x50(%rsp)\n    c29e:\tcall   20f20 <__cudaPushCallConfiguration>\n    c2a3:\ttest   %eax,%eax\n    c2a5:\tje     c4a8 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x518>\n"
+        },
+        {
+          "first_line": 2370,
+          "last_line": 2393,
+          "text": "    c43d:\txor    %esi,%esi\n    c43f:\tcall   75b70 <cudaEventRecord>\n    c444:\tmov    %eax,%ebx\n    c446:\ttest   %eax,%eax\n    c448:\tjne    c823 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x893>\n    c44e:\tmovabs $0x100000001,%r13\n    c458:\tnopl   0x0(%rax,%rax,1)\n    c460:\tmov    %r13,0x5c(%rsp)\n    c465:\tmov    0x60(%rsp),%esi\n    c469:\txor    %r9d,%r9d\n    c46c:\txor    %r8d,%r8d\n    c46f:\tmov    %r15d,0x58(%rsp)\n    c474:\tmov    0x58(%rsp),%rdi\n    c479:\tmov    %r12,%rdx\n    c47c:\tmov    $0x1,%ecx\n    c481:\tmov    %r12,0x48(%rsp)\n    c486:\tmovl   $0x1,0x50(%rsp)\n    c48e:\tcall   20f20 <__cudaPushCallConfiguration>\n    c493:\ttest   %eax,%eax\n    c495:\tje     c4e0 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x550>\n    c497:\tadd    $0x1,%ebx\n    c49a:\tcmp    %ebp,%ebx\n    c49c:\tjne    c460 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x4d0>\n    c49e:\tjmp    c2b8 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x328>\n"
+        },
+        {
+          "first_line": 2406,
+          "last_line": 2417,
+          "text": "    c4d9:\tnopl   0x0(%rax)\n    c4e0:\tmov    0x30(%rsp),%r9\n    c4e5:\tmov    0x4(%rsp),%r8d\n    c4ea:\tmov    %r14,%rdx\n    c4ed:\tadd    $0x1,%ebx\n    c4f0:\tmov    0x8(%rsp),%rcx\n    c4f5:\tmov    0x10(%rsp),%rsi\n    c4fa:\tmov    0x18(%rsp),%rdi\n    c4ff:\tcall   b910 <__device_stub__Z10spmvKernelILj4EEvPKdPKjS3_S1_jPd(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)>\n    c504:\tcmp    %ebx,%ebp\n    c506:\tjne    c460 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x4d0>\n    c50c:\tjmp    c2b8 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x328>\n"
+        },
+        {
+          "first_line": 2441,
+          "last_line": 2474,
+          "text": "    c587:\tcall   75b70 <cudaEventRecord>\n    c58c:\tmov    %eax,%ebx\n    c58e:\ttest   %eax,%eax\n    c590:\tjne    c823 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x893>\n    c596:\tmovabs $0x100000001,%r13\n    c5a0:\tmov    %r13,0x5c(%rsp)\n    c5a5:\tmov    0x60(%rsp),%esi\n    c5a9:\txor    %r9d,%r9d\n    c5ac:\txor    %r8d,%r8d\n    c5af:\tmov    %r15d,0x58(%rsp)\n    c5b4:\tmov    0x58(%rsp),%rdi\n    c5b9:\tmov    %r12,%rdx\n    c5bc:\tmov    $0x1,%ecx\n    c5c1:\tmov    %r12,0x48(%rsp)\n    c5c6:\tmovl   $0x1,0x50(%rsp)\n    c5ce:\tcall   20f20 <__cudaPushCallConfiguration>\n    c5d3:\ttest   %eax,%eax\n    c5d5:\tje     c5e8 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x658>\n    c5d7:\tadd    $0x1,%ebx\n    c5da:\tcmp    %ebp,%ebx\n    c5dc:\tjne    c5a0 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x610>\n    c5de:\tjmp    c2b8 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x328>\n    c5e3:\tnopl   0x0(%rax,%rax,1)\n    c5e8:\tmov    0x30(%rsp),%r9\n    c5ed:\tmov    0x4(%rsp),%r8d\n    c5f2:\tmov    %r14,%rdx\n    c5f5:\tadd    $0x1,%ebx\n    c5f8:\tmov    0x8(%rsp),%rcx\n    c5fd:\tmov    0x10(%rsp),%rsi\n    c602:\tmov    0x18(%rsp),%rdi\n    c607:\tcall   b7e0 <__device_stub__Z10spmvKernelILj1EEvPKdPKjS3_S1_jPd(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)>\n    c60c:\tcmp    %ebx,%ebp\n    c60e:\tjne    c5a0 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x610>\n    c610:\tjmp    c2b8 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x328>\n"
+        },
+        {
+          "first_line": 2498,
+          "last_line": 2531,
+          "text": "    c687:\tcall   75b70 <cudaEventRecord>\n    c68c:\tmov    %eax,%ebx\n    c68e:\ttest   %eax,%eax\n    c690:\tjne    c823 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x893>\n    c696:\tmovabs $0x100000001,%r13\n    c6a0:\tmov    %r13,0x5c(%rsp)\n    c6a5:\tmov    0x60(%rsp),%esi\n    c6a9:\txor    %r9d,%r9d\n    c6ac:\txor    %r8d,%r8d\n    c6af:\tmov    %r15d,0x58(%rsp)\n    c6b4:\tmov    0x58(%rsp),%rdi\n    c6b9:\tmov    %r12,%rdx\n    c6bc:\tmov    $0x1,%ecx\n    c6c1:\tmov    %r12,0x48(%rsp)\n    c6c6:\tmovl   $0x1,0x50(%rsp)\n    c6ce:\tcall   20f20 <__cudaPushCallConfiguration>\n    c6d3:\ttest   %eax,%eax\n    c6d5:\tje     c6e8 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x758>\n    c6d7:\tadd    $0x1,%ebx\n    c6da:\tcmp    %ebp,%ebx\n    c6dc:\tjb     c6a0 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x710>\n    c6de:\tjmp    c2b8 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x328>\n    c6e3:\tnopl   0x0(%rax,%rax,1)\n    c6e8:\tmov    0x30(%rsp),%r9\n    c6ed:\tmov    0x4(%rsp),%r8d\n    c6f2:\tmov    %r14,%rdx\n    c6f5:\tadd    $0x1,%ebx\n    c6f8:\tmov    0x8(%rsp),%rcx\n    c6fd:\tmov    0x10(%rsp),%rsi\n    c702:\tmov    0x18(%rsp),%rdi\n    c707:\tcall   bb70 <__device_stub__Z10spmvKernelILj32EEvPKdPKjS3_S1_jPd(double const*, unsigned int const*, unsigned int const*, double const*, unsigned int, double*)>\n    c70c:\tcmp    %ebp,%ebx\n    c70e:\tjb     c6a0 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x710>\n    c710:\tjmp    c2b8 <benchmarkGpu(std::vector<double, std::allocator<double> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<unsigned int, std::allocator<unsigned int> > const&, std::vector<double, std::allocator<double> > const&, std::vector<double, std::allocator<double> >&, unsigned int)+0x328>\n"
+        }
+      ]
+    }
+  ],
+  "source": {
+    "source_path": "20261219-150532/spmv_gpt-6.3-astra-medium_cuda_r2",
+    "source_commit": "e571930ccc0ec4192ca2ac8179850f063e795ad4",
+    "staged_source_sha256": "53b2c17042a428006b6b68ae2e5601ce1182a347d53aaa9018a9ae08daf56421"
+  },
+  "binary_sha256": "f393b83a29574e7cb791828b93bf184d5a7f25d8601923ae9096dd1a4f3481c8",
+  "binding_sha256": "53b5f2e0cc4057c51e9ad703144ef89f1c9422aa7036c7de6d8e6b9c47447caa",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "962531b568c2fd82d9473e2fd0a552be34d5d7b8cf9c2deba12e37ab4c53911c",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-20T05:53:53Z",
+    "passed": true,
+    "sampled_ids": [
+      "spmv_gpt-6.3-astra-medium_cuda_r2",
+      "spmv_gpt-6.3-astra-medium_cuda_r3",
+      "spmv_gpt-6.3-astra-medium_cuda_r4",
+      "spmv_gpt-6.3-astra-medium_cuda_r5"
+    ],
+    "work_count_disagreement": false,
+    "method": "Verified parsed -i, timed dispatch, emitted loop control and device arithmetic/store for each. Required precise replacement of approximate source citations. Added the other emitted width-specific dispatch paths to the retained ranges; split longer spans.",
+    "examples": {
+      "cuda_r2": {
+        "check": "Host2265-2293 times launch loop; alternative widths rejoin common exit, using stubs at 2402,2414,2471,2528. PTX395/401/487 FMA, loop, store.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              2269,
+              2283
+            ],
+            [
+              2370,
+              2393
+            ],
+            [
+              2406,
+              2417
+            ],
+            [
+              2441,
+              2474
+            ],
+            [
+              2498,
+              2531
+            ]
+          ]
+        }
+      },
+      "cuda_r3": {
+        "check": "Indirect timed call1267 dispatches 1/8/128/32, emitted launch backedges2221/2351/2478/2607. PTX525/531/616.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              1222,
+              1232
+            ],
+            [
+              2346,
+              2351
+            ],
+            [
+              2473,
+              2478
+            ],
+            [
+              2602,
+              2607
+            ]
+          ]
+        }
+      },
+      "cuda_r4": {
+        "check": "Timed indirect call1288 after warm-up1268; backedges2182,2319,2456,2590,2726. PTX826/874/905.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              1231,
+              1235
+            ],
+            [
+              2314,
+              2319
+            ],
+            [
+              2451,
+              2456
+            ],
+            [
+              2585,
+              2590
+            ],
+            [
+              2721,
+              2726
+            ]
+          ]
+        }
+      },
+      "cuda_r5": {
+        "check": "Warm-up1336 precedes event1342; kernel call1370 and backedge1373 before event1379. PTX211/248/268/272 and store334.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              2261,
+              2264
+            ],
+            [
+              2322,
+              2325
+            ],
+            [
+              2383,
+              2386
+            ],
+            [
+              2444,
+              2447
+            ],
+            [
+              2505,
+              2508
+            ]
+          ]
+        }
+      }
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "Codex",
+  "review_started_at": "2026-12-20T05:49:48Z",
+  "review_finished_at": "2026-12-20T05:50:45Z",
+  "review_input_sha256": "0b31bf4098160ef6c3b75cad9f093f5ac74baef9dc44409c29a810634d442c7a",
+  "pack_sha256": "ebb925830c40ed33eb958d42993b80d1d59baa32679705bb3df90ee40659f4ef",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

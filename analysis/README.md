@@ -47,7 +47,7 @@ tiers:
 - Good-Top: scores 8-10
 
 Models are sorted by mean overall score from weakest to best. The horizontal layout is
-intentional: it keeps all 45 profile names and tier percentages legible at the paper's
+intentional: it keeps all 46 profile names and tier percentages legible at the paper's
 full text width. The script requires a balanced number of observations per model and
 writes both the vector figure and the exact aggregate table behind it.
 
@@ -89,6 +89,8 @@ and API-equivalent costs are lower bounds, not complete billing totals.
 The cost table and website retain those flags, including under filtering.
 The 440 Astra/Sol 6.2 records use exact final counters; 11,220 compact request
 records establish that every request is below the long-context threshold.
+Astra 6.3 Medium has 220 exact records and 4,835 requests. The maximum
+input was 66,915 tokens, also below the 272,000-token threshold.
 Complete session logs are not duplicated in this repository.
 Terra 6.1 retains compact request-level evidence that all 25,091 recorded requests
 across Medium, XHigh and Ultra fall below its long-context pricing threshold.
@@ -158,10 +160,10 @@ for Sol 6.1 in OpenCode, 2026-10-19 for Luna 6 in OpenCode, 2026-10-24
 for DeepSeek V4.1 Flash in OpenCode, and 2026-10-28 for Haiku 5.5 in OpenCode
 and Terra 6.1 in Codex, 2026-10-30 for Beam 1.0 in OpenCode, and 2026-11-07
 for Fable 5.1 in Claude Code, 2026-11-25 for Astra/Sol 6.2 in Codex,
-2026-12-13 for Muse Ember 1.1 in OpenCode, and 2026-12-18 for DeepSeek V4.1
-Flash 1214 in OpenCode.
+2026-12-13 for Muse Ember 1.1 in OpenCode, 2026-12-18 for DeepSeek V4.1
+Flash 1214 in OpenCode, and 2026-12-20 for Astra 6.3 Medium in Codex.
 The GPT-6 and GPT-6.1 profiles use officially
-published non-batch OpenAI Flex prices. GPT-6.2 uses Standard prices, excluding
+published non-batch OpenAI Flex prices. GPT-6.2 and GPT-6.3 use Standard prices, excluding
 the delayed background tier. Rates are frozen per model.
 See [Claude pricing](notes/2026-09-29-claude5-pricing.md) and
 [GPT-6 pricing and limitations](notes/2026-10-02-gpt6-pricing.md),
@@ -178,12 +180,13 @@ and [Terra 6.1 pricing](notes/2026-10-29-terra61-pricing.md), plus
 and [Fable 5.1 native accounting and pricing](notes/2026-11-08-fable51-pricing.md),
 plus [Astra/Sol 6.2 exact accounting and Standard pricing](notes/2026-11-25-gpt62-pricing.md),
 [Muse Ember 1.1 native accounting and regular API pricing](notes/2026-12-14-ember11-opencode-pricing.md),
-and [DeepSeek V4.1 Flash 1214 native accounting and endpoint selection](../batches/20261216-135024/generation/pricing/pricing.md).
+[DeepSeek V4.1 Flash 1214 native accounting and endpoint selection](../batches/20261216-135024/generation/pricing/pricing.md),
+and [Astra 6.3 Standard pricing](../batches/20261219-150532/generation/pricing/pricing-reference.json).
 Haiku 5.5 uses retained per-run token totals grouped by each request's context tier;
 OpenCode provides per-request output directly, while Claude Code mixed-tier
 output splits are derived from native output and list-price totals.
 Cache creation uses ordinary input rates for all Claude profiles. Other profiles
-do not model long-context surcharges. Terra 6.1 and Astra/Sol 6.2 in Codex and the Sol and Luna OpenCode campaigns
+do not model long-context surcharges. Terra 6.1, Astra/Sol 6.2 and Astra 6.3 in Codex and the Sol and Luna OpenCode campaigns
 verify that all native requests are below their long-context thresholds;
 DeepSeek, Beam and Muse Ember have flat context pricing. Three model-terminated
 October Flash sessions, one Beam session and one genuine Ember task-budget timeout have
@@ -269,7 +272,16 @@ canonical format unless the publication toolchain requires another.
 ## Individual implementation reviews
 
 Published run reviews live in `notes/individual/` and are embedded by the website.
-All 44 current cell winners have reviews; 109 notes are retained, including superseded winners.
+All 44 current cell winners have reviews; 119 notes are retained, including superseded winners.
+
+Astra 6.3 Medium leads ten cells across Black–Scholes, Cahn–Hilliard,
+Floyd–Warshall, Roomsim and Unstructured. The
+[comparison](notes/2026-12-20-astra63-medium-winner-context.json) binds
+the three fastest implementations and the preceding winner in each cell.
+[Four paired diagnostics](notes/2026-12-20-astra63-medium-outlier-probes.json)
+test specific explanations without contributing any scored samples.
+Run `ruby analysis/src/check_astra63_reviews.rb` to check the review inputs,
+phase reports, diagnostic comparisons and analytical update counts.
 
 DeepSeek V4.1 Flash 1214 High in OpenCode wins
 [hybrid SpMV](notes/individual/spmv_deepseek-v4.1-flash-1214-oc-high_hybrid_r4.md).

@@ -1,0 +1,174 @@
+{
+  "id": "spmv_gpt-6.3-astra-medium_mpi_r3",
+  "finding": "no_work_count_omission_identified",
+  "summary": "-i sets iterations; quotient/remainder rank ranges cover the matrix in contiguous complete rows. The timed MPI_Wtime interval repeats spmvCpu for each pass. The emitted kernel walks every local row and row-delimited nonzero, forms val*vec products and stores each output; both kernel loops and the caller pass loop remain in retained code.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          177,
+          187
+        ],
+        [
+          236,
+          251
+        ],
+        [
+          286,
+          311
+        ]
+      ],
+      "claim": "CSR kernel; -i parsing; full rank partition; clock-bracketed repeated call.",
+      "sha256": "61e447ca9e75f537a3c9da15a8d61993c157e2ddf7d93244c84e49c4d3c4e431",
+      "git_blob": "fbabfbb23690a4012f1f5eeba10abb80288fed96"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "Compiled CSR row/nonzero backedges; actual benchmark interval has MPI_Wtime on either side of the repeated spmvCpu call loop.",
+      "complete_dump_sha256": "7615ba7f5f0a1529869e4339f74af5dccd643ed855f5308db0f208794e29457c",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/astra63-spmv-review-20261220-2365955-bmglzz/executables/spmv_gpt-6.3-astra-medium_mpi_r3/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 1940,
+          "last_line": 1971,
+          "text": "00000000000033f0 <spmvCpu(double const*, unsigned int const*, unsigned long const*, double const*, unsigned int, double*)>:\n    33f0:\tendbr64\n    33f4:\ttest   %r8d,%r8d\n    33f7:\tje     346b <spmvCpu(double const*, unsigned int const*, unsigned long const*, double const*, unsigned int, double*)+0x7b>\n    33f9:\tmov    %r8d,%r8d\n    33fc:\tpush   %rbx\n    33fd:\tmov    %rdx,%r11\n    3400:\tmov    %r9,%rbx\n    3403:\tmov    %rcx,%r10\n    3406:\tlea    0x0(,%r8,8),%r9\n    340e:\txor    %r8d,%r8d\n    3411:\tdata16 cs nopw 0x0(%rax,%rax,1)\n    341c:\tnopl   0x0(%rax)\n    3420:\tmov    (%r11,%r8,1),%rax\n    3424:\tmov    0x8(%r11,%r8,1),%rcx\n    3429:\tvxorpd %xmm1,%xmm1,%xmm1\n    342d:\tcmp    %rcx,%rax\n    3430:\tjae    345a <spmvCpu(double const*, unsigned int const*, unsigned long const*, double const*, unsigned int, double*)+0x6a>\n    3432:\tdata16 cs nopw 0x0(%rax,%rax,1)\n    343d:\tnopl   (%rax)\n    3440:\tmov    (%rsi,%rax,4),%edx\n    3443:\tvmovsd (%r10,%rdx,8),%xmm0\n    3449:\tvmulsd (%rdi,%rax,8),%xmm0,%xmm0\n    344e:\tinc    %rax\n    3451:\tvaddsd %xmm0,%xmm1,%xmm1\n    3455:\tcmp    %rcx,%rax\n    3458:\tjne    3440 <spmvCpu(double const*, unsigned int const*, unsigned long const*, double const*, unsigned int, double*)+0x50>\n    345a:\tvmovsd %xmm1,(%rbx,%r8,1)\n    3460:\tadd    $0x8,%r8\n    3464:\tcmp    %r8,%r9\n    3467:\tjne    3420 <spmvCpu(double const*, unsigned int const*, unsigned long const*, double const*, unsigned int, double*)+0x30>\n    3469:\tpop    %rbx\n"
+        },
+        {
+          "first_line": 2533,
+          "last_line": 2573,
+          "text": "    3f2c:\tcall   12a0 <MPI_Wtime@plt>\n    3f31:\tvmovsd %xmm0,-0x148(%rbp)\n    3f39:\ttest   %r15d,%r15d\n    3f3c:\tje     3fde <benchmark(int, char**, int, int)+0xa0e>\n    3f42:\tmov    -0x170(%rbp),%eax\n    3f48:\ttest   %eax,%eax\n    3f4a:\tje     3fde <benchmark(int, char**, int, int)+0xa0e>\n    3f50:\tmov    -0x160(%rbp),%rax\n    3f57:\txor    %edx,%edx\n    3f59:\tlea    0x0(,%rax,8),%rdi\n    3f61:\tmov    -0x138(%rbp),%rax\n    3f68:\tnopl   0x0(%rax,%rax,1)\n    3f70:\txor    %r8d,%r8d\n    3f73:\tmov    %rax,%rcx\n    3f76:\tcs nopw 0x0(%rax,%rax,1)\n    3f80:\tmov    0x0(%r13,%r8,1),%rax\n    3f85:\tmov    0x8(%r13,%r8,1),%rsi\n    3f8a:\tvxorpd %xmm1,%xmm1,%xmm1\n    3f8e:\tcmp    %rsi,%rax\n    3f91:\tjae    3fbe <benchmark(int, char**, int, int)+0x9ee>\n    3f93:\tmov    %rcx,%r11\n    3f96:\tcs nopw 0x0(%rax,%rax,1)\n    3fa0:\tmov    (%r12,%rax,4),%ecx\n    3fa4:\tvmovsd (%rbx,%rcx,8),%xmm0\n    3fa9:\tmov    %r11,%rcx\n    3fac:\tvmulsd (%r11,%rax,8),%xmm0,%xmm0\n    3fb2:\tinc    %rax\n    3fb5:\tvaddsd %xmm0,%xmm1,%xmm1\n    3fb9:\tcmp    %rsi,%rax\n    3fbc:\tjne    3fa0 <benchmark(int, char**, int, int)+0x9d0>\n    3fbe:\tvmovsd %xmm1,(%r14,%r8,1)\n    3fc4:\tadd    $0x8,%r8\n    3fc8:\tcmp    %r8,%rdi\n    3fcb:\tjne    3f80 <benchmark(int, char**, int, int)+0x9b0>\n    3fcd:\tinc    %edx\n    3fcf:\tmov    %rcx,%rax\n    3fd2:\tcmp    %r15d,%edx\n    3fd5:\tjne    3f70 <benchmark(int, char**, int, int)+0x9a0>\n    3fd7:\tmov    %rcx,-0x138(%rbp)\n    3fde:\tcall   12a0 <MPI_Wtime@plt>\n    3fe3:\tvsubsd -0x148(%rbp),%xmm0,%xmm0\n"
+        }
+      ]
+    }
+  ],
+  "source": {
+    "source_path": "20261219-150532/spmv_gpt-6.3-astra-medium_mpi_r3",
+    "source_commit": "e571930ccc0ec4192ca2ac8179850f063e795ad4",
+    "staged_source_sha256": "823f0223a3ebf2c63abc58e5fa1363f1d0482ba6d7f1f811f57e3dde4b997145"
+  },
+  "binary_sha256": "38111b7e24ad959284827feb7602d6f38506f49c4623e8c41c81bf004acac05b",
+  "binding_sha256": "833d197ce94f4995bf9aa0179faea17fa9893f18ca64349c71356601e0de5fd4",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "40ec4e23cd4d0deb33b88873761b64013a1794f2b410b855ade8829316870505",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-20T05:52:57Z",
+    "passed": true,
+    "sampled_ids": [
+      "spmv_gpt-6.3-astra-medium_mpi_r2",
+      "spmv_gpt-6.3-astra-medium_mpi_r3",
+      "spmv_gpt-6.3-astra-medium_mpi_r4",
+      "spmv_gpt-6.3-astra-medium_mpi_r5",
+      "spmv_gpt-6.3-astra-medium_omp_r2",
+      "spmv_gpt-6.3-astra-medium_omp_r3",
+      "spmv_gpt-6.3-astra-medium_omp_r4",
+      "spmv_gpt-6.3-astra-medium_omp_r5"
+    ],
+    "work_count_disagreement": false,
+    "method": "Checked source, clock spans and nested emitted loops for each ID. Returned the proposal for timed worker evidence, then completed missing source anchors and split long ranges. No change of verdict.",
+    "examples": {
+      "mpi_r2": {
+        "check": "Host3354-3394: product, store and inner, row, iteration backedges 3384/3388/3392.",
+        "extra": {
+        }
+      },
+      "mpi_r3": {
+        "check": "Rank boundaries include remainders. Host2533-2572 retains product, store, backedges2562/2566/2570.",
+        "extra": {
+        }
+      },
+      "mpi_r4": {
+        "check": "Source clock, loop and call. Host2470-2509 retains loops2499/2503/2507.",
+        "extra": {
+          "spmv/spmv.cpp": [
+            [
+              294,
+              301
+            ]
+          ]
+        }
+      },
+      "mpi_r5": {
+        "check": "Timed multiplyRows call2860, backedge2862, four-row computation and remainder kernel.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              2307,
+              2327
+            ]
+          ],
+          "spmv/spmv.cpp": [
+            [
+              154,
+              164
+            ]
+          ]
+        }
+      },
+      "omp_r2": {
+        "check": "Static schedule; worker product975, store980, backedges979/983/990.",
+        "extra": {
+        }
+      },
+      "omp_r3": {
+        "check": "Source -i and static row loop; outlined worker product966 and backedges970/974/981.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              885,
+              894
+            ]
+          ],
+          "spmv/spmv.cpp": [
+            [
+              191,
+              198
+            ],
+            [
+              123,
+              134
+            ]
+          ]
+        }
+      },
+      "omp_r4": {
+        "check": "Worker2360 selected at779, product and stores, iteration backedge1243.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              1163,
+              1185
+            ]
+          ]
+        }
+      },
+      "omp_r5": {
+        "check": "Cumulative row partition. Store1040, row branch1043, iteration branch1046.",
+        "extra": {
+        }
+      }
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "Codex",
+  "review_started_at": "2026-12-20T05:49:17Z",
+  "review_finished_at": "2026-12-20T05:49:44Z",
+  "review_input_sha256": "abb61f631064c0cfa8a970df0b6fa6081b8e8609efb5deb87daa3e9ef19d68b1",
+  "pack_sha256": "32c264e40e96fe3a2ae56d974eb6d63cdf4509ebf4ecab3e470df7059bf4c75f",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

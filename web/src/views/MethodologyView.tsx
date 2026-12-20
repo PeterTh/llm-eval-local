@@ -302,7 +302,7 @@ export function MethodologyView() {
               Flex endpoints are eligible, and a missing cache-read rate falls back to the ordinary input rate. Retired
               models use the last known live rate as a fallback.
               {" "}The GPT-6 and GPT-6.1 profiles use the lowest published non-batch OpenAI tier, Flex, with official model documentation as their source.
-              {" "}GPT-6.2 uses Standard pricing, excluding the delayed background tier. Its retained request-level
+              {" "}GPT-6.2 and GPT-6.3 use Standard pricing, excluding the delayed background tier. Their retained request-level
               counts are all below the long-context threshold.
             </p>
           </section>

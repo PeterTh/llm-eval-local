@@ -1,0 +1,60 @@
+{
+  "reviewer": "Codex",
+  "reviewer_model": "gpt-6-luna",
+  "review_started_at": "2026-12-20T05:46:37Z",
+  "review_finished_at": "2026-12-20T05:47:45Z",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0,
+  "reviews": [
+    {
+      "id": "spmv_gpt-6.3-astra-medium_cuda_r2",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The -i argument is parsed into iterations (source 264-272). benchmarkGpu dispatches one warm-up before the start event, then issues launch() in a host for-loop iter < iterations before the stop event (171-185); launch computes ceil(rows/(128/width)) blocks, while the kernel maps each lane group to a row, bounds-checks row, traverses that row's CSR interval by width, multiplies values[j] by x[columns[j]], reduces, and stores y[row] from lane zero (135-150). Retained host code contains the timed event calls and launch loop/backedge; retained PTX for the selected width-appropriate kernel contains CSR loads, floating-point accumulation, a data-dependent loop backedge, and output store. No evidence of dummy work, compiler hoisting, or last-iteration reduction was identified.",
+      "source_evidence": [
+        {"file": "spmv/spmv.cpp", "ranges": [[264, 272], [135, 150], [171, 185], [188, 192], [326, 329]], "claim": "-i sets iterations; timed caller selects the kernel width and ceil-divided row grid; warm-up precedes start, and exactly iterations launches occur before stop; kernel covers all rows and computes/stores their CSR dot products."}
+      ],
+      "compiled_evidence": [
+        {"file": "host-assembly.txt", "ranges": [[2260, 2295]], "claim": "benchmarkGpu event records bracket the repeated launch path; loop backedge at c2b0 returns to launch at c270, with subsequent stop event after loop."},
+        {"file": "device-ptx.txt", "ranges": [[320, 352], [360, 393], [417, 445], [482, 487]], "claim": "Retained width-8 kernel has row guards, CSR/index and value/vector loads with accumulation and a loop branch; leader writes output. Other width variants are emitted for dispatch alternatives."}
+      ]
+    },
+    {
+      "id": "spmv_gpt-6.3-astra-medium_cuda_r3",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The -i argument is parsed into iterations (source lines 239-247, implied by same CLI source; source evidence here should establish main-level invocation alongside the exact timed code). runIterations computes a ceil-divided row grid and launches the selected kernel iterations times (166-174). Main performs a one-launch warm-up before recording start, then calls run(..., iterations) before stop (307-316). Kernel assigns row groups, bounds-checks row, walks offsets[row]..offsets[row+1] in width strides, accumulates values[j]*vec[columns[j]], reduces (including shared cross-warp reduction for width 128), and stores each row (139-163). Compiled host timed event sites and runIterations launch/backedge, plus retained PTX global CSR loads, product accumulation and row store support full work. No work-count omission identified.",
+      "source_evidence": [
+        {"file": "spmv/spmv.cpp", "ranges": [[139, 163], [166, 174], [231, 239], [302, 325]], "claim": "-i sets iterations; kernel maps row groups across blocks and computes/stores each row's CSR sum; runIterations launches ceil(rows/rows-per-block) blocks iterations times; warm-up is before start and requested iterations are between start and stop."}
+      ],
+      "compiled_evidence": [
+        {"file": "host-assembly.txt", "ranges": [[1253, 1272], [2117, 2225]], "claim": "Timed event records bracket calls; emitted runIterations<1> has a loop backedge and cudaLaunchKernel within the iteration path. Width-specialized variants are selected by host dispatch."},
+        {"file": "device-ptx.txt", "ranges": [[623, 749]], "claim": "Retained width-1 kernel contains row/CSR bounds and product loads, loop branches, and a global output store; other specializations are also emitted."}
+      ]
+    },
+    {
+      "id": "spmv_gpt-6.3-astra-medium_cuda_r4",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The CLI parses -i into iterations (source 230-238). runSpmv launches the selected kernel for iter < iterations on a grid sized by ceil(rows/(blockSize/width)); main warms the selected kernel before start, then calls run(..., iterations) between start and stop (171-180, 299-323). Each row group reads its CSR begin/count, loops over all entries in width strides, accumulates values[j]*vec[cols[j]], performs reductions, and the leader stores out[row] (137-168). Host assembly retains the timed event calls and repeated launch path with a loop backedge; PTX retains CSR-related loads, floating-point products/accumulation, row store, and the row-entry loop branch. No dummy work, hoisting, or last-iteration shortcut identified.",
+      "source_evidence": [
+        {"file": "spmv/spmv.cpp", "ranges": [[137, 168], [171, 180], [237, 247], [299, 328]], "claim": "-i sets iterations; the kernel covers ceil-divided row groups, consumes the full CSR row in a stride loop and stores the result; timed call is preceded by one warm-up and passes requested iterations to a repeated launch loop."}
+      ],
+      "compiled_evidence": [
+        {"file": "host-assembly.txt", "ranges": [[1273, 1293], [2076, 2182]], "claim": "Event boundaries bracket selected runSpmv call; emitted width-4 runSpmv contains launch and a backward branch to repeat it for the iteration count."},
+        {"file": "device-ptx.txt", "ranges": [[761, 905]], "claim": "Retained width-4 kernel loads CSR indices and values/vector operands, accumulates products through its loop branches, then stores the row result."}
+      ]
+    },
+    {
+      "id": "spmv_gpt-6.3-astra-medium_cuda_r5",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The -i option populates iterations (source 270-278). runSpmv performs one warm-up launch before recording start; the requested loop launches the kernel once per iter < iterations before stop (185-204). Kernel grid sizing covers all rows, with a row guard, full row-length CSR traversal in width strides (including a four-way unrolled chunk for width 32), value/vector products, reduction, and leader store (131-159). Retained host assembly has event boundaries and kernel launch stubs; device PTX has CSR/value/vector loads, product accumulation, branch-controlled loop paths and global row store. No evidence of omitted work or compiler shortcut found.",
+      "source_evidence": [
+        {"file": "spmv/spmv.cpp", "ranges": [[131, 159], [161, 207], [270, 278], [323, 329]], "claim": "-i controls the timed iteration loop; warm-up occurs before start; grid is ceil-divided over rows and the kernel traverses each row's full CSR length, reduces and stores."}
+      ],
+      "compiled_evidence": [
+        {"file": "host-assembly.txt", "ranges": [[1342, 1379]], "claim": "The start and stop event calls bracket repeated kernel launches; the retained loop increments and compares its counter, branches back at b3b9, and calls the kernel launch stub at b371."},
+        {"file": "device-ptx.txt", "ranges": [[148, 181], [189, 210], [248, 267], [329, 334]], "claim": "Retained width-32 kernel loads CSR indices and values/vector operands, accumulates multiple products, follows data-dependent loop branches and stores the row output."}
+      ]
+    }
+  ]
+}

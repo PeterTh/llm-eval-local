@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
 const repositoryName = process.env.GITHUB_REPOSITORY?.split("/")[1];
@@ -39,8 +40,13 @@ test("methodology unifies Codex models under one harness", async ({ page }) => {
   await page.goto(basePath + "#/methodology");
   await expect(page.getByRole("heading", { name: /^Codex CLI/ })).toHaveCount(1);
   const codexHarness = page.locator(".harness-record").filter({ has: page.getByRole("heading", { name: "Codex CLI", exact: true }) });
-  await expect(codexHarness.locator("header > span")).toHaveText("19 models");
-  await expect(codexHarness.locator(".harness-models > span")).toHaveCount(19);
+  const { models } = JSON.parse(readFileSync(new URL("../config/methodology.json", import.meta.url), "utf8")) as {
+    models: Record<string, { harnessId: string }>;
+  };
+  const count = Object.values(models).filter(({ harnessId }) => harnessId === "codex-cli").length;
+  await expect(codexHarness.locator("header > span")).toHaveText(`${count} models`);
+  await expect(codexHarness.locator(".harness-models > span")).toHaveCount(count);
+  await expect(codexHarness.getByText("GPT-6.3 Astra Medium", { exact: true })).toHaveAttribute("title", /invoked model gpt-6\.3-astra; reasoning effort medium/);
   await expect(codexHarness.locator(":scope > code")).toContainText("model_reasoning_effort=<effort>");
   await expect(codexHarness.getByText("GPT-6 Astra Medium", { exact: true })).toHaveAttribute("title", /invoked model gpt-6-astra; reasoning effort medium/);
   await expect(codexHarness.getByText("GPT-5.6 Sol Low", { exact: true })).toHaveAttribute("title", /invoked model gpt-5.6-sol; reasoning effort low/);

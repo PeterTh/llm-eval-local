@@ -85,11 +85,17 @@ whole.
 
 - curated `data/`: at most 60 MiB;
 - `analysis/`: at most 20 MiB;
-- complete scientific artifact tree (excluding the website): at most 704 MiB;
+- complete scientific artifact tree (excluding the website): at most 768 MiB;
 - individual file: at most 10 MiB.
 
 Git LFS is not used. Any exception requires an explicit policy change and must explain
 why the additional artifact is scientifically necessary.
+
+The 768 MiB budget covers the 220-program Astra 6.3 batch, including the native
+request counters needed to verify API-equivalent pricing, the validation and
+observer records needed to establish eligibility, and the five timing samples
+and timing-review evidence needed to reproduce the scores. The batch adds
+about 21.5 MiB, without copying generated programs or full agent sessions.
 
 The tree budget accommodates retained campaigns, timing audits, corrections and
 scoped rerun evidence, and complete supplemental correctness sweeps with retained

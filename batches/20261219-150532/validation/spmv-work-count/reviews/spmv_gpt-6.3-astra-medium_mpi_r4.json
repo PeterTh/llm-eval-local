@@ -1,0 +1,190 @@
+{
+  "id": "spmv_gpt-6.3-astra-medium_mpi_r4",
+  "finding": "no_work_count_omission_identified",
+  "summary": "-i controls iterations. Each rank processes its contiguous boundary-derived localRows. Between MPI_Wtime calls the emitted benchmark loops through iterations and invokes spmvCpu for that local row count. The emitted kernel retains its row and nonzero backedges, product/accumulate sequence, and output store.",
+  "source_evidence": [
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          172,
+          181
+        ],
+        [
+          232,
+          239
+        ],
+        [
+          275,
+          290
+        ],
+        [
+          298,
+          313
+        ]
+      ],
+      "claim": "CSR kernel, -i handling, rank partition and exact timed loop.",
+      "sha256": "e67b72c24cd3f2a796452a1b3fce1cd06380a450da554104d60abe168e414bac",
+      "git_blob": "68f393a8bd9bea6cfb89ae9d2c1d937972e26ad6"
+    },
+    {
+      "file": "spmv/spmv.cpp",
+      "ranges": [
+        [
+          294,
+          301
+        ]
+      ],
+      "claim": "Source clock, loop and call. Host2470-2509 retains loops2499/2503/2507.",
+      "sha256": "e67b72c24cd3f2a796452a1b3fce1cd06380a450da554104d60abe168e414bac",
+      "git_blob": "68f393a8bd9bea6cfb89ae9d2c1d937972e26ad6"
+    }
+  ],
+  "compiled_evidence": [
+    {
+      "file": "host-assembly.txt",
+      "claim": "Compiled CSR row/nonzero work and store; MPI_Wtime boundaries surround benchmark's repeated computation loop.",
+      "complete_dump_sha256": "210e29ed7e51c8ec5e1da96a3825e02cd01cb7639c99c83a578fc236602a7efb",
+      "inspection_command": [
+        "objdump",
+        "-d",
+        "-C",
+        "--no-show-raw-insn",
+        "/tmp/astra63-spmv-review-20261220-2365955-bmglzz/executables/spmv_gpt-6.3-astra-medium_mpi_r4/spmv"
+      ],
+      "excerpts": [
+        {
+          "first_line": 1847,
+          "last_line": 1878,
+          "text": "0000000000003240 <spmvCpu(double const*, unsigned int const*, unsigned long const*, double const*, unsigned int, double*)>:\n    3240:\tendbr64\n    3244:\ttest   %r8d,%r8d\n    3247:\tje     32bb <spmvCpu(double const*, unsigned int const*, unsigned long const*, double const*, unsigned int, double*)+0x7b>\n    3249:\tmov    %r8d,%r8d\n    324c:\tpush   %rbx\n    324d:\tmov    %rdx,%r11\n    3250:\tmov    %r9,%rbx\n    3253:\tmov    %rcx,%r10\n    3256:\tlea    0x0(,%r8,8),%r9\n    325e:\txor    %r8d,%r8d\n    3261:\tdata16 cs nopw 0x0(%rax,%rax,1)\n    326c:\tnopl   0x0(%rax)\n    3270:\tmov    (%r11,%r8,1),%rax\n    3274:\tmov    0x8(%r11,%r8,1),%rcx\n    3279:\tvxorpd %xmm1,%xmm1,%xmm1\n    327d:\tcmp    %rcx,%rax\n    3280:\tjae    32aa <spmvCpu(double const*, unsigned int const*, unsigned long const*, double const*, unsigned int, double*)+0x6a>\n    3282:\tdata16 cs nopw 0x0(%rax,%rax,1)\n    328d:\tnopl   (%rax)\n    3290:\tmov    (%rsi,%rax,4),%edx\n    3293:\tvmovsd (%r10,%rdx,8),%xmm0\n    3299:\tvmulsd (%rdi,%rax,8),%xmm0,%xmm0\n    329e:\tinc    %rax\n    32a1:\tvaddsd %xmm0,%xmm1,%xmm1\n    32a5:\tcmp    %rcx,%rax\n    32a8:\tjne    3290 <spmvCpu(double const*, unsigned int const*, unsigned long const*, double const*, unsigned int, double*)+0x50>\n    32aa:\tvmovsd %xmm1,(%rbx,%r8,1)\n    32b0:\tadd    $0x8,%r8\n    32b4:\tcmp    %r8,%r9\n    32b7:\tjne    3270 <spmvCpu(double const*, unsigned int const*, unsigned long const*, double const*, unsigned int, double*)+0x30>\n    32b9:\tpop    %rbx\n"
+        },
+        {
+          "first_line": 2470,
+          "last_line": 2510,
+          "text": "    3e1e:\tcall   12d0 <MPI_Wtime@plt>\n    3e23:\tvmovsd %xmm0,-0x190(%rbp)\n    3e2b:\ttest   %r15d,%r15d\n    3e2e:\tje     3ece <benchmark(int, char**, int, int)+0x9ce>\n    3e34:\tmov    -0x1cc(%rbp),%r9d\n    3e3b:\ttest   %r9d,%r9d\n    3e3e:\tje     3ece <benchmark(int, char**, int, int)+0x9ce>\n    3e44:\tmov    -0x180(%rbp),%rdi\n    3e4b:\tmov    -0x1b8(%rbp),%rax\n    3e52:\txor    %edx,%edx\n    3e54:\tshl    $0x3,%rdi\n    3e58:\tnopl   0x0(%rax,%rax,1)\n    3e60:\txor    %r8d,%r8d\n    3e63:\tmov    %rax,%rcx\n    3e66:\tcs nopw 0x0(%rax,%rax,1)\n    3e70:\tmov    0x0(%r13,%r8,1),%rax\n    3e75:\tmov    0x8(%r13,%r8,1),%rsi\n    3e7a:\tvxorpd %xmm1,%xmm1,%xmm1\n    3e7e:\tcmp    %rsi,%rax\n    3e81:\tjae    3eae <benchmark(int, char**, int, int)+0x9ae>\n    3e83:\tmov    %rcx,%r11\n    3e86:\tcs nopw 0x0(%rax,%rax,1)\n    3e90:\tmov    (%r12,%rax,4),%ecx\n    3e94:\tvmovsd (%rbx,%rcx,8),%xmm0\n    3e99:\tmov    %r11,%rcx\n    3e9c:\tvmulsd (%r11,%rax,8),%xmm0,%xmm0\n    3ea2:\tinc    %rax\n    3ea5:\tvaddsd %xmm0,%xmm1,%xmm1\n    3ea9:\tcmp    %rsi,%rax\n    3eac:\tjne    3e90 <benchmark(int, char**, int, int)+0x990>\n    3eae:\tvmovsd %xmm1,(%r14,%r8,1)\n    3eb4:\tadd    $0x8,%r8\n    3eb8:\tcmp    %r8,%rdi\n    3ebb:\tjne    3e70 <benchmark(int, char**, int, int)+0x970>\n    3ebd:\tinc    %edx\n    3ebf:\tmov    %rcx,%rax\n    3ec2:\tcmp    %r15d,%edx\n    3ec5:\tjne    3e60 <benchmark(int, char**, int, int)+0x960>\n    3ec7:\tmov    %rcx,-0x1b8(%rbp)\n    3ece:\tcall   12d0 <MPI_Wtime@plt>\n    3ed3:\tvsubsd -0x190(%rbp),%xmm0,%xmm0\n"
+        }
+      ]
+    }
+  ],
+  "source": {
+    "source_path": "20261219-150532/spmv_gpt-6.3-astra-medium_mpi_r4",
+    "source_commit": "e571930ccc0ec4192ca2ac8179850f063e795ad4",
+    "staged_source_sha256": "f8c65143cac170c0a3bfc7e67f747b5c53038dadcde3d186f1d2d545d276fb12"
+  },
+  "binary_sha256": "43877da99f0bb47ceb81793d5e094100aae3aefa0950f963d10e7609314fb9b0",
+  "binding_sha256": "92fcda49058db2a064527ee1a2b23bca888c365caf8708fb2ec37a17f566df92",
+  "reviewer_model": "gpt-6-luna",
+  "proposal_sha256": "40ec4e23cd4d0deb33b88873761b64013a1794f2b410b855ade8829316870505",
+  "primary_quality_check": {
+    "reviewed_at": "2026-12-20T05:52:57Z",
+    "passed": true,
+    "sampled_ids": [
+      "spmv_gpt-6.3-astra-medium_mpi_r2",
+      "spmv_gpt-6.3-astra-medium_mpi_r3",
+      "spmv_gpt-6.3-astra-medium_mpi_r4",
+      "spmv_gpt-6.3-astra-medium_mpi_r5",
+      "spmv_gpt-6.3-astra-medium_omp_r2",
+      "spmv_gpt-6.3-astra-medium_omp_r3",
+      "spmv_gpt-6.3-astra-medium_omp_r4",
+      "spmv_gpt-6.3-astra-medium_omp_r5"
+    ],
+    "work_count_disagreement": false,
+    "method": "Checked source, clock spans and nested emitted loops for each ID. Returned the proposal for timed worker evidence, then completed missing source anchors and split long ranges. No change of verdict.",
+    "examples": {
+      "mpi_r2": {
+        "check": "Host3354-3394: product, store and inner, row, iteration backedges 3384/3388/3392.",
+        "extra": {
+        }
+      },
+      "mpi_r3": {
+        "check": "Rank boundaries include remainders. Host2533-2572 retains product, store, backedges2562/2566/2570.",
+        "extra": {
+        }
+      },
+      "mpi_r4": {
+        "check": "Source clock, loop and call. Host2470-2509 retains loops2499/2503/2507.",
+        "extra": {
+          "spmv/spmv.cpp": [
+            [
+              294,
+              301
+            ]
+          ]
+        }
+      },
+      "mpi_r5": {
+        "check": "Timed multiplyRows call2860, backedge2862, four-row computation and remainder kernel.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              2307,
+              2327
+            ]
+          ],
+          "spmv/spmv.cpp": [
+            [
+              154,
+              164
+            ]
+          ]
+        }
+      },
+      "omp_r2": {
+        "check": "Static schedule; worker product975, store980, backedges979/983/990.",
+        "extra": {
+        }
+      },
+      "omp_r3": {
+        "check": "Source -i and static row loop; outlined worker product966 and backedges970/974/981.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              885,
+              894
+            ]
+          ],
+          "spmv/spmv.cpp": [
+            [
+              191,
+              198
+            ],
+            [
+              123,
+              134
+            ]
+          ]
+        }
+      },
+      "omp_r4": {
+        "check": "Worker2360 selected at779, product and stores, iteration backedge1243.",
+        "extra": {
+          "host-assembly.txt": [
+            [
+              1163,
+              1185
+            ]
+          ]
+        }
+      },
+      "omp_r5": {
+        "check": "Cumulative row partition. Store1040, row branch1043, iteration branch1046.",
+        "extra": {
+        }
+      }
+    },
+    "program_executions": 0,
+    "compilation": 0,
+    "benchmark_runs": 0,
+    "program_changes": 0
+  },
+  "schema_version": 2,
+  "reviewer": "Codex",
+  "review_started_at": "2026-12-20T05:49:17Z",
+  "review_finished_at": "2026-12-20T05:49:44Z",
+  "review_input_sha256": "abb61f631064c0cfa8a970df0b6fa6081b8e8609efb5deb87daa3e9ef19d68b1",
+  "pack_sha256": "ad500b03e200115026b587d856a2399c88c4d194a248fe5d1ed6cadc89b75892",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0
+}

@@ -1,0 +1,77 @@
+{
+  "reviewer": "Codex",
+  "reviewer_model": "gpt-6-luna",
+  "review_started_at": "2026-12-20T05:42:28Z",
+  "review_finished_at": "2026-12-20T05:44:15Z",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0,
+  "reviews": [
+    {
+      "id": "spmv_gpt-6.3-astra-medium_cuda_r1",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The -i argument reaches runIterations. CUDA event start precedes its host loop and stop follows it; compiled runner increments an iteration counter, configures and submits the selected kernel, then branches back until the requested count. Each selected grid covers ceil(rows/rowsPerBlock); kernel lanes visit the row's CSR interval in width strides, accumulate value*vector products, reduce, and write the row result. Retained PTX shows bounded row handling, CSR loads and loop back-edge, FMA, and global output store. No compiler-shortcut evidence was identified. This is a work-count finding, not an endorsement of timing policy.",
+      "source_evidence": [
+        {"file": "spmv/spmv.cpp", "ranges": [[250, 258]], "claim": "-i is parsed into iterations."},
+        {"file": "spmv/spmv.cpp", "ranges": [[140, 167]], "claim": "Grid-indexed rows are bounds checked, CSR entries are traversed by lane stride, values are multiplied by vector elements, reduced, and stored."},
+        {"file": "spmv/spmv.cpp", "ranges": [[170, 192]], "claim": "Grid size covers the row domain; one kernel launch occurs per requested iteration between start/stop events."},
+        {"file": "spmv/spmv.cpp", "ranges": [[319, 328]], "claim": "Nonempty timed call passes the parsed iterations to the selected runner."}
+      ],
+      "compiled_evidence": [
+        {"file": "host-symbols.txt", "ranges": [[9, 17]], "claim": "Specialized kernel and runner variants are retained."},
+        {"file": "host-assembly.txt", "ranges": [[2058, 2078], [2084, 2095], [2117, 2139]], "claim": "Event start, iteration loop, launch configuration/call and back-edge, then post-loop error check and stop-event path are present in compiled runner."},
+        {"file": "host-assembly.txt", "ranges": [[1500, 1512]], "claim": "Main selects and invokes the appropriate runIterations specialization."},
+        {"file": "device-ptx.txt", "ranges": [[49, 73], [92, 105], [200, 208]], "claim": "Kernel row/lane bounds, CSR-offset guard, entry loads, FMA, traversal back-edge, reduction path and global row result store are retained."},
+        {"file": "device-sass.txt", "ranges": [[19, 70]], "claim": "Retained SASS includes the specialized kernel body."}
+      ]
+    },
+    {
+      "id": "spmv_gpt-6.3-astra-medium_hybrid_r1",
+      "finding": "no_work_count_omission_identified",
+      "summary": "MPI row boundaries partition [0,numRows) into adjacent rank ranges, and each rank's count drives its launch grid. The -i-controlled timed benchmark interval begins after warm-up, device sync and barrier. Compiled benchmark code records MPI_Wtime, dispatches among width-specific kernel stubs, increments the iteration counter, and branches back until the parsed count; device sync and ending MPI_Wtime follow. PTX retains CSR products and row stores. No missing iteration, truncated row domain, or last-iteration-only path was identified. The separate warm-up is outside timing.",
+      "source_evidence": [
+        {"file": "spmv/spmv.cpp", "ranges": [[261, 269]], "claim": "-i is parsed into iterations."},
+        {"file": "spmv/spmv.cpp", "ranges": [[304, 317]], "claim": "Ranks derive adjacent first/count ranges from global row boundaries."},
+        {"file": "spmv/spmv.cpp", "ranges": [[156, 179]], "claim": "Each valid local row traverses its CSR interval, multiplies and reduces, and writes its output."},
+        {"file": "spmv/spmv.cpp", "ranges": [[332, 352]], "claim": "Warm-up/sync precede timed loop; every iteration launches for local rows, followed by device sync before timing ends."}
+      ],
+      "compiled_evidence": [
+        {"file": "host-symbols.txt", "ranges": [[27, 46]], "claim": "Retained specialized kernels and device stubs support dispatch paths."},
+        {"file": "host-assembly.txt", "ranges": [[3730, 3748], [3751, 3774], [3776, 3783]], "claim": "Warm-up synchronization and barrier precede timer; timed dispatch loop has iteration counter/back-edge and is followed by sync/end timer."},
+        {"file": "host-assembly.txt", "ranges": [[4038, 4048], [4608, 4623], [4624, 4654]], "claim": "Dispatch branches call width-128/8/2/32 device stubs and rejoin the iteration loop."},
+        {"file": "device-ptx.txt", "ranges": [[54, 72], [90, 105], [220, 227]], "claim": "Kernel bounds rows, reads CSR indices and values, performs FMA within the retained traversal, and stores row output."},
+        {"file": "device-sass.txt", "ranges": [[19, 75]], "claim": "Retained SASS includes specialized device kernel code."}
+      ]
+    },
+    {
+      "id": "spmv_gpt-6.3-astra-medium_mpi_r1",
+      "finding": "no_work_count_omission_identified",
+      "summary": "Rank boundaries produce adjacent local row ranges covering the matrix. The compiled timed body is inlined: MPI_Wtime starts, a host iteration counter encloses the nested per-row/per-CSR-entry arithmetic and row store, and the counter branches back until iterations; a second MPI_Wtime follows. Source and assembly agree on full local CSR traversal. No omitted iteration or dummy-work path was identified. MPI_MAX reduction is timing policy rather than work-count logic.",
+      "source_evidence": [
+        {"file": "spmv/spmv.cpp", "ranges": [[248, 256]], "claim": "-i is parsed into iterations."},
+        {"file": "spmv/spmv.cpp", "ranges": [[289, 295]], "claim": "Rank boundaries define localRows and allocate local CSR/output data."},
+        {"file": "spmv/spmv.cpp", "ranges": [[180, 190], [306, 317]], "claim": "Each timed iteration computes all local rows and their CSR entries; elapsed times are reduced separately."}
+      ],
+      "compiled_evidence": [
+        {"file": "host-symbols.txt", "ranges": [[172, 172]], "claim": "Retained executable contains spmvCpu, consistent with the inlined timed implementation."},
+        {"file": "host-assembly.txt", "ranges": [[3538, 3554], [3555, 3584]], "claim": "Timer start precedes iteration loop; inner CSR loads/multiply-accumulate and row store are enclosed by entry/row loops, with iteration back-edge before ending timer."}
+      ]
+    },
+    {
+      "id": "spmv_gpt-6.3-astra-medium_omp_r1",
+      "finding": "no_work_count_omission_identified",
+      "summary": "spmvParallel runs inside the measured start/end interval and receives parsed iterations. Each OpenMP worker gets adjacent row boundaries; worker loop iterates the requested count and processes its assigned rows, including CSR entry loads, multiply-accumulate, and output stores. The per-thread partitions cover the row domain. Retained worker assembly visibly has CSR, row, and iteration back-edges. No work-count omission or dummy-work path was identified.",
+      "source_evidence": [
+        {"file": "spmv/spmv.cpp", "ranges": [[202, 210]], "claim": "-i is parsed into iterations."},
+        {"file": "spmv/spmv.cpp", "ranges": [[111, 123], [125, 145]], "claim": "rowBoundary partitions rows across the OpenMP team; each nonempty assigned range is processed for every iteration with CSR traversal."},
+        {"file": "spmv/spmv.cpp", "ranges": [[259, 267]], "claim": "Call carrying iterations is inside the measured interval."}
+      ],
+      "compiled_evidence": [
+        {"file": "host-symbols.txt", "ranges": [[11, 17]], "claim": "Retained spmvParallel, worker clone and spmvCpu symbols are present."},
+        {"file": "host-assembly.txt", "ranges": [[580, 592]], "claim": "Measured caller invokes spmvParallel between clock reads."},
+        {"file": "host-assembly.txt", "ranges": [[886, 919], [951, 988]], "claim": "Worker clone computes partition bounds and retains CSR product/store path with CSR-entry, row, and requested-iteration loop back-edges."}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "reviewer": "Codex",
+  "reviewer_model": "gpt-6-luna",
+  "review_started_at": "2026-12-20T05:37:40Z",
+  "review_finished_at": "2026-12-20T05:38:48Z",
+  "program_executions": 0,
+  "compilation": 0,
+  "benchmark_runs": 0,
+  "program_changes": 0,
+  "reviews": [
+    {
+      "id": "spmv_gpt-6.3-astra-medium_cuda_r1",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The parsed -i value is passed into the timed CUDA runIterations loop, which submits one kernel per iteration between recorded CUDA events. Each launch covers ceil(rows/rowsPerBlock) blocks; the kernel rejects only out-of-range rows and traverses each valid row's CSR interval in width-sized lane strides before writing the reduction. Retained PTX shows the row bound and CSR loads/loop, and host symbols/assembly retain the launch-loop implementation. No source or retained-code indication of hoisting or last-iteration-only work was identified. This concerns work count, not the separate timing policy.",
+      "source_evidence": [
+        {"file": "spmv/spmv.cpp", "ranges": [[250, 258]], "claim": "-i is parsed into iterations."},
+        {"file": "spmv/spmv.cpp", "ranges": [[140, 167], [170, 192], [319, 328]], "claim": "Valid rows traverse CSR entries and produce output; blocks cover all rows, and iterations kernel launches lie within event timing."}
+      ],
+      "compiled_evidence": [
+        {"file": "host-symbols.txt", "ranges": [[9, 17]], "claim": "Retained specialized kernels and runIterations variants are present."},
+        {"file": "host-assembly.txt", "ranges": [[2003, 2055], [2132, 2145]], "claim": "runIterations setup and loop-control back-edge/exit path are retained in the timed runner."},
+        {"file": "device-ptx.txt", "ranges": [[25, 73], [92, 95]], "claim": "Kernel computes row/lane, bounds rows, loads CSR offsets, and begins the bounded CSR traversal."},
+        {"file": "device-sass.txt", "ranges": [[19, 70]], "claim": "Retained SASS contains the specialized device kernel body."}
+      ]
+    },
+    {
+      "id": "spmv_gpt-6.3-astra-medium_hybrid_r1",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The parsed -i value controls a host loop enclosing launch(), with CUDA synchronization before elapsed time is read; a separate warm-up launch is outside that interval. Each launch dispatches a kernel grid sized for local rows, and valid device rows traverse their CSR intervals. The host implementation also contains a complete CSR SpMV routine, though the timed route shown here is GPU dispatch. Retained device and host artifacts include the kernels and launcher symbols; no shortcut or dummy-work path is indicated.",
+      "source_evidence": [
+        {"file": "spmv/spmv.cpp", "ranges": [[261, 269]], "claim": "-i is parsed into iterations."},
+        {"file": "spmv/spmv.cpp", "ranges": [[156, 179], [191, 199]], "claim": "Device rows are bounded and CSR traversals are reduced to output; CPU routine likewise loops rows and CSR entries."},
+        {"file": "spmv/spmv.cpp", "ranges": [[332, 352]], "claim": "Grid launch handles local rows; warm-up precedes the timed interval, then all iterations launch within it and synchronize before end time."}
+      ],
+      "compiled_evidence": [
+        {"file": "host-symbols.txt", "ranges": [[27, 46]], "claim": "Retained GPU kernel and device-stub symbols are present."},
+        {"file": "host-assembly.txt", "ranges": [[886, 1008]], "claim": "OpenMP CPU helper has retained worker-loop control; source timed host loop is supported by retained launcher/kernel symbols."},
+        {"file": "device-ptx.txt", "ranges": [[25, 46], [54, 72]], "claim": "Retained kernel loads dimensions and CSR row offsets and applies the row bound."},
+        {"file": "device-sass.txt", "ranges": [[19, 75]], "claim": "Retained SASS contains a specialized device kernel body."}
+      ]
+    },
+    {
+      "id": "spmv_gpt-6.3-astra-medium_mpi_r1",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The parsed -i value controls a timed host loop that calls spmvCpu once per iteration after the MPI barrier. spmvCpu visits every local row and every CSR entry in that row, writing each output row. Assembly retains nested row/entry loop back-edges in spmvCpu. The timing is local elapsed time reduced by MPI_MAX; that policy does not alter the work count. No shortcut or dummy-work path was identified.",
+      "source_evidence": [
+        {"file": "spmv/spmv.cpp", "ranges": [[248, 256]], "claim": "-i is parsed into iterations."},
+        {"file": "spmv/spmv.cpp", "ranges": [[180, 190], [306, 317]], "claim": "Each timed iteration calls full local CSR SpMV after a barrier; elapsed duration is reduced separately."}
+      ],
+      "compiled_evidence": [
+        {"file": "host-symbols.txt", "ranges": [[172, 172]], "claim": "The retained executable contains spmvCpu."},
+        {"file": "host-assembly.txt", "ranges": [[2903, 2952]], "claim": "spmvCpu retains row and CSR-entry control-flow back-edges and output path; no evidence here of a truncated traversal."}
+      ]
+    },
+    {
+      "id": "spmv_gpt-6.3-astra-medium_omp_r1",
+      "finding": "no_work_count_omission_identified",
+      "summary": "The parsed -i value is passed into spmvParallel inside the measured interval. OpenMP workers partition the full row range via rowBoundary and each worker loops over the requested iterations, invoking spmvCpu on its assigned rows each time. The CPU routine traverses each row's CSR interval. Retained worker assembly has the iteration and inner work control-flow back-edges; no hoisting, last-iteration shortcut, or dummy-work pattern was identified.",
+      "source_evidence": [
+        {"file": "spmv/spmv.cpp", "ranges": [[202, 210]], "claim": "-i is parsed into iterations."},
+        {"file": "spmv/spmv.cpp", "ranges": [[98, 106], [125, 145]], "claim": "Each worker owns a row partition and executes full CSR SpMV for every requested iteration."},
+        {"file": "spmv/spmv.cpp", "ranges": [[259, 267]], "claim": "The call carrying iterations is inside the measured start/end interval."}
+      ],
+      "compiled_evidence": [
+        {"file": "host-symbols.txt", "ranges": [[11, 17]], "claim": "Retained spmvParallel, worker clone, and spmvCpu symbols are present."},
+        {"file": "host-assembly.txt", "ranges": [[886, 1008], [1124, 1173], [1209, 1278]], "claim": "Worker clone and CPU routine retain loop back-edges; spmvParallel establishes the worker invocation."}
+      ]
+    }
+  ]
+}

@@ -22,14 +22,14 @@ SHA-256 digest.
 ## What is retained
 
 - immutable provenance, environment, preflight, calibration, and amendment records;
-- all 9,900 current validation outcomes and scoped revalidations, including exact execution output;
+- all 10,120 current validation outcomes and scoped revalidations, including exact execution output;
 - original benchmark outcomes, measured values and wall times, including results now excluded by external validation;
-- the current eligible view: 8,649 validated programs and 8,243 successful measurements;
+- the current eligible view: 8,869 validated programs and 8,463 successful measurements;
 - raw diagnostic logs for failures, sequential references, and amended attempts;
 - static MPI/hybrid timing audits, all-backend QT boundary audits,
-  1,520 timing-fixed implementations, and scoped rerun comparisons;
+  1,538 timing-fixed implementations, and scoped rerun comparisons;
 - aggregate datasets, scoring inputs, audit records, and final scores;
-- compact, provenance-bound Codex usage records for 1,980 GPT-5.6, 660 GPT-6, 1,100 GPT-6.1 and 440 GPT-6.2 runs;
+- compact, provenance-bound Codex usage records for 1,980 GPT-5.6, 660 GPT-6, 1,100 GPT-6.1, 440 GPT-6.2 and 220 GPT-6.3 runs;
 - native OpenCode usage, shared effective configuration and request-context evidence for 1,540 runs
   (1,535 complete usage records and five explicit partial records);
 - request-context pricing evidence for all 440 Haiku 5.5 runs across both harnesses;
@@ -55,11 +55,11 @@ immutable correction-amendment digest. Schemas are under
 [`schemas/`](schemas/). Original canonical YAML and CSV outputs remain under their
 respective phase directories.
 
-The [combined release](release/README.md) scores 9,900 programs across 45
-model/effort/harness profiles from nineteen campaigns. Each program retains its
+The [combined release](release/README.md) scores 10,120 programs across 46
+model/effort/harness profiles from twenty campaigns. Each program retains its
 source history, including both revisions for timing corrections. All 44 current
 cell winners have individual analyses; superseded reviews are retained too
-(109 notes in total).
+(119 notes in total).
 The website defaults to 32 profiles, retaining Sol 6.1's Medium/XHigh/OpenCode
 comparisons; every profile remains available under “All.”
 
@@ -101,6 +101,7 @@ counts and provenance are in [`release/catalog.json`](release/catalog.json).
 | [Astra and Sol 6.2 Medium](batches/20261123-155235/README.md) | 440 | 439 | 439 |
 | [Muse Ember 1.1 Medium in OpenCode](batches/20261210-142124/README.md) | 220 | 211 | 208 |
 | [DeepSeek V4.1 Flash 1214 High in OpenCode](batches/20261216-135024/README.md) | 220 | 216 | 216 |
+| [Astra 6.3 Medium in Codex](batches/20261219-150532/README.md) | 220 | 220 | 220 |
 
 Counts include the [supplemental correctness checks](analysis/notes/2026-11-04-validation-strengthening.md),
 [complete-array validation](analysis/notes/2026-11-04-full-array-validation.md)

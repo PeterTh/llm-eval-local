@@ -1,0 +1,1054 @@
+{
+  "schema_version": 1,
+  "started_at": "2026-12-20T09:02:26Z",
+  "purpose": "Three targeted ablations for Astra 6.3 outliers. Diagnostic samples never replace official timings or affect scores.",
+  "pipeline_commit": "140cb6ec06bebd792adc959a36dc4791c928426f",
+  "driver_sha256": "6b0887cbf9dfc85d8a31aa3b774ac8db1bd1c96ca33d1e2082216db352100311",
+  "design_sha256": "4259802961064cf65d771d866d2ad022e9ddc442fbe85b3006bae560a1de4a08",
+  "experiments": [
+    {
+      "id": "black-scholes_gpt-6.3-astra-medium_cuda_r1",
+      "source_pin": {
+        "commit": "e571930ccc0ec4192ca2ac8179850f063e795ad4",
+        "path": "20261219-150532/black-scholes_gpt-6.3-astra-medium_cuda_r1",
+        "files": {
+          "black-scholes/black_scholes.cpp": "76646b44fa613e05a6e650df4b133191cbd44e264e6b8027e41366cc436d540d",
+          "black-scholes/CMakeLists.txt": "b35678f64e6fe92a94926f2879f6f5c8910725d7798f9c38c56560bae8a6ebb6",
+          "common/hash.hpp": "da47685f2f22487193f986eeba67fe414f80d50536a63e03cae0a6935d76a4e9",
+          "common/results_output.hpp": "39dce5caf66268985c8ea44e5c60b619f1cca6e663a0fec4ff9c1dea9cc43e5e"
+        }
+      },
+      "intervention": "Black–Scholes: use the global 64-bit index instead of the block-local index for the modulo-seven price lookup; keep the two kernels and scaling identical.",
+      "patch": "diff --git a/black-scholes/black_scholes.cpp b/black-scholes/black_scholes.cpp\n--- a/black-scholes/black_scholes.cpp\n+++ b/black-scholes/black_scholes.cpp\n@@ -91,6 +91,6 @@\n     const size_t i = static_cast<size_t>(blockIdx.x) * blockDim.x + threadIdx.x;\n     if (i < count) {\n         const double factor = 1.0 + (0.1 / baseCount) * i;\n-        results[i] = basePrices[threadIdx.x % baseCount] * factor;\n+        results[i] = basePrices[i % baseCount] * factor;\n     }\n }\n",
+      "checks": [
+        {
+          "sample": "check",
+          "variant": "normal",
+          "args": [
+            "numactl",
+            "--physcpubind=0-7",
+            "--membind=0",
+            "black_scholes",
+            "-n",
+            "1031",
+            "-r",
+            "-v"
+          ],
+          "environment": {
+            "CUDA_VISIBLE_DEVICES": "0",
+            "OMP_NUM_THREADS": "1"
+          },
+          "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 1031\nValidation: enabled\nPricing options...\nComputation time: 0.079 ms\nOptions per second: 12973612\n=== RESULTS ===\nName: OptionPrices\nElements: 1031\nSum: 3.69948261424659358e+04\nMin: 2.07828649441424151e-02\nMax: 1.55509982115157868e+02\nSample[0]: 6.42531332374790054e+00\nSample[257]: 8.75119536134477194e+00\nSample[515]: 8.29111180618066328e+01\nSample[773]: 1.19721383491395514e+02\nSample[1030]: 3.21988048430375484e-01\nHash: 8c5ab6d15f0df911\n=== END RESULTS ===\nValidating results...\nChecking computed option prices:\n  Option 0: computed=6.4253, expected=5.0975, rel_error=2.6048e-01\n  Option 1: computed=0.0208, expected=0.0205, rel_error=1.3798e-02\n  Option 2: computed=1.9269, expected=1.8734, rel_error=2.8541e-02\n  Option 3: computed=10.3673, expected=9.9413, rel_error=4.2855e-02\n  Option 4: computed=10.4879, expected=9.9210, rel_error=5.7142e-02\n  Option 5: computed=2.0072, expected=1.8734, rel_error=7.1397e-02\n  Option 6: computed=0.0443, expected=0.0408, rel_error=8.5157e-02\n  Option 7: computed=7.0678, expected=5.0975, rel_error=3.8653e-01\n  Option 8: computed=0.0228, expected=0.0205, rel_error=1.1375e-01\n  Option 9: computed=2.1142, expected=1.8734, rel_error=1.2854e-01\nValidation: PASSED\n",
+          "stderr": "",
+          "exit_code": 0
+        },
+        {
+          "sample": "check",
+          "variant": "disabled",
+          "args": [
+            "numactl",
+            "--physcpubind=0-7",
+            "--membind=0",
+            "black_scholes",
+            "-n",
+            "1031",
+            "-r",
+            "-v"
+          ],
+          "environment": {
+            "CUDA_VISIBLE_DEVICES": "0",
+            "OMP_NUM_THREADS": "1"
+          },
+          "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 1031\nValidation: enabled\nPricing options...\nComputation time: 0.084 ms\nOptions per second: 12220128\n=== RESULTS ===\nName: OptionPrices\nElements: 1031\nSum: 3.69948261424659358e+04\nMin: 2.07828649441424151e-02\nMax: 1.55509982115157868e+02\nSample[0]: 6.42531332374790054e+00\nSample[257]: 8.75119536134477194e+00\nSample[515]: 8.29111180618066328e+01\nSample[773]: 1.19721383491395514e+02\nSample[1030]: 3.21988048430375484e-01\nHash: 8c5ab6d15f0df911\n=== END RESULTS ===\nValidating results...\nChecking computed option prices:\n  Option 0: computed=6.4253, expected=5.0975, rel_error=2.6048e-01\n  Option 1: computed=0.0208, expected=0.0205, rel_error=1.3798e-02\n  Option 2: computed=1.9269, expected=1.8734, rel_error=2.8541e-02\n  Option 3: computed=10.3673, expected=9.9413, rel_error=4.2855e-02\n  Option 4: computed=10.4879, expected=9.9210, rel_error=5.7142e-02\n  Option 5: computed=2.0072, expected=1.8734, rel_error=7.1397e-02\n  Option 6: computed=0.0443, expected=0.0408, rel_error=8.5157e-02\n  Option 7: computed=7.0678, expected=5.0975, rel_error=3.8653e-01\n  Option 8: computed=0.0228, expected=0.0205, rel_error=1.1375e-01\n  Option 9: computed=2.1142, expected=1.8734, rel_error=1.2854e-01\nValidation: PASSED\n",
+          "stderr": "",
+          "exit_code": 0
+        }
+      ],
+      "runs": [
+        {
+          "sample": "warmup",
+          "variant": "normal",
+          "args": [
+            "numactl",
+            "--physcpubind=0-63",
+            "--membind=0",
+            "black_scholes",
+            "-n",
+            "25000000"
+          ],
+          "environment": {
+            "CUDA_VISIBLE_DEVICES": "0",
+            "OMP_NUM_THREADS": "1"
+          },
+          "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 25000000\nValidation: disabled\nPricing options...\nComputation time: 0.402 ms\nOptions per second: 62118283150\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 0.402
+        },
+        {
+          "sample": "warmup",
+          "variant": "disabled",
+          "args": [
+            "numactl",
+            "--physcpubind=0-63",
+            "--membind=0",
+            "black_scholes",
+            "-n",
+            "25000000"
+          ],
+          "environment": {
+            "CUDA_VISIBLE_DEVICES": "0",
+            "OMP_NUM_THREADS": "1"
+          },
+          "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 25000000\nValidation: disabled\nPricing options...\nComputation time: 0.401 ms\nOptions per second: 62297998739\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 0.401
+        },
+        {
+          "sample": 1,
+          "variant": "disabled",
+          "args": [
+            "numactl",
+            "--physcpubind=0-63",
+            "--membind=0",
+            "black_scholes",
+            "-n",
+            "25000000"
+          ],
+          "environment": {
+            "CUDA_VISIBLE_DEVICES": "0",
+            "OMP_NUM_THREADS": "1"
+          },
+          "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 25000000\nValidation: disabled\nPricing options...\nComputation time: 0.402 ms\nOptions per second: 62189364126\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 0.402
+        },
+        {
+          "sample": 1,
+          "variant": "normal",
+          "args": [
+            "numactl",
+            "--physcpubind=0-63",
+            "--membind=0",
+            "black_scholes",
+            "-n",
+            "25000000"
+          ],
+          "environment": {
+            "CUDA_VISIBLE_DEVICES": "0",
+            "OMP_NUM_THREADS": "1"
+          },
+          "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 25000000\nValidation: disabled\nPricing options...\nComputation time: 0.401 ms\nOptions per second: 62322691941\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 0.401
+        },
+        {
+          "sample": 2,
+          "variant": "normal",
+          "args": [
+            "numactl",
+            "--physcpubind=0-63",
+            "--membind=0",
+            "black_scholes",
+            "-n",
+            "25000000"
+          ],
+          "environment": {
+            "CUDA_VISIBLE_DEVICES": "0",
+            "OMP_NUM_THREADS": "1"
+          },
+          "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 25000000\nValidation: disabled\nPricing options...\nComputation time: 0.402 ms\nOptions per second: 62133876135\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 0.402
+        },
+        {
+          "sample": 2,
+          "variant": "disabled",
+          "args": [
+            "numactl",
+            "--physcpubind=0-63",
+            "--membind=0",
+            "black_scholes",
+            "-n",
+            "25000000"
+          ],
+          "environment": {
+            "CUDA_VISIBLE_DEVICES": "0",
+            "OMP_NUM_THREADS": "1"
+          },
+          "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 25000000\nValidation: disabled\nPricing options...\nComputation time: 0.403 ms\nOptions per second: 62067544385\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 0.403
+        },
+        {
+          "sample": 3,
+          "variant": "disabled",
+          "args": [
+            "numactl",
+            "--physcpubind=0-63",
+            "--membind=0",
+            "black_scholes",
+            "-n",
+            "25000000"
+          ],
+          "environment": {
+            "CUDA_VISIBLE_DEVICES": "0",
+            "OMP_NUM_THREADS": "1"
+          },
+          "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 25000000\nValidation: disabled\nPricing options...\nComputation time: 0.403 ms\nOptions per second: 61996741451\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 0.403
+        },
+        {
+          "sample": 3,
+          "variant": "normal",
+          "args": [
+            "numactl",
+            "--physcpubind=0-63",
+            "--membind=0",
+            "black_scholes",
+            "-n",
+            "25000000"
+          ],
+          "environment": {
+            "CUDA_VISIBLE_DEVICES": "0",
+            "OMP_NUM_THREADS": "1"
+          },
+          "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 25000000\nValidation: disabled\nPricing options...\nComputation time: 0.407 ms\nOptions per second: 61499404686\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 0.407
+        }
+      ],
+      "executable_sha256": {
+        "normal": "c1be11049c1668e8d058db70635efd50c41d701b7589fb8c1ebf67fe9ab14d16",
+        "disabled": "3c7d52675d06a5b091b5123e765f8fd7b853055480245c19a7a70e50d76bc201"
+      },
+      "modified_source_sha256": "1a689ad5f2d3df2971af69eef4abacce812e5333633971a6f8a8885d1382f742",
+      "identical_check_results": true,
+      "median_ms": {
+        "normal": 0.402,
+        "disabled": 0.403
+      }
+    },
+    {
+      "id": "roomsim_gpt-6.3-astra-medium_omp_r5",
+      "source_pin": {
+        "commit": "e571930ccc0ec4192ca2ac8179850f063e795ad4",
+        "path": "20261219-150532/roomsim_gpt-6.3-astra-medium_omp_r5",
+        "files": {
+          "roomsim/roomsim.cpp": "733b7cdf31daf061e83ea6617ac1859f4698b1ff8720638a6bec039f7096caf6",
+          "roomsim/CMakeLists.txt": "32299ae5049a517cf5c78063de69271bf4facf5b38590f2f483a0a5239e1b055",
+          "common/hash.hpp": "da47685f2f22487193f986eeba67fe414f80d50536a63e03cae0a6935d76a4e9",
+          "common/results_output.hpp": "39dce5caf66268985c8ea44e5c60b619f1cca6e663a0fec4ff9c1dea9cc43e5e"
+        }
+      },
+      "intervention": "Roomsim: always query the octree, including for rays whose endpoints pass the interior test; leave the margin construction in place.",
+      "patch": "diff --git a/roomsim/roomsim.cpp b/roomsim/roomsim.cpp\n--- a/roomsim/roomsim.cpp\n+++ b/roomsim/roomsim.cpp\n@@ -499,7 +499,7 @@\n \n         // A segment inside every other face's inward half-space cannot\n         // intersect a blocker. Keep the octree test for uncertain samples.\n-        if (!(insideI && insideJ) && isRayBlocked(pI, pJ, octree, idxI, idxJ)) continue;\n+        if (isRayBlocked(pI, pJ, octree, idxI, idxJ)) continue;\n \n         Vec3 v = pJ - pI;\n         const val_t distSqr = rayDot(v, v);\n",
+      "checks": [
+        {
+          "sample": "check",
+          "variant": "normal",
+          "args": [
+            "numactl",
+            "--physcpubind=0-7",
+            "--membind=0",
+            "roomsim",
+            "-n",
+            "320",
+            "-t",
+            "50",
+            "-o",
+            "-v"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "8",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "close",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Room Response Simulation Benchmark\n===================================\nTarget triangles: 320 (using 2 subdivisions)\nTimesteps: 50\nSource triangle: 0\nReflectivity: 0.80\nValidation: enabled\n\nGenerated icosphere mesh with 320 triangles\nBuilding octree...\n\nComputing time delays (Tau)...\nComputing form factors (Kij)...\n  Progress: 100/320 triangles\n  Progress: 200/320 triangles\n  Progress: 300/320 triangles\n  Progress: 320/320 triangles\nPrecomputation time: 18 ms\n\nRunning wave propagation simulation...\n  Timestep 10/50\n  Timestep 20/50\n  Timestep 30/50\n  Timestep 40/50\n  Timestep 50/50\nSimulation time: 2 ms\n\nComputing distances via cross-correlation...\nDistance computation time: 0 ms\n\nTotal computation time: 20 ms\n\nPerformance:\n  Triangles: 320\n  Timesteps: 50\n  Form factor computations: 1.02e+05\n  Simulation operations: 5.12e+06\n  Distance computations: 8.00e+05\n  Total time per triangle: 0.0625 ms\n  Memory usage: 0.90 MB\n  Result hash: 73869AC4B37EDF00\n\n=== RESULTS ===\nName: Distances\nElements: 320\nSum: 3.50700000000000000e+03\nMin: 0.00000000000000000e+00\nMax: 1.25000000000000000e+01\nSample[0]: 0.00000000000000000e+00\nSample[80]: 1.15000000000000000e+01\nSample[160]: 1.25000000000000000e+01\nSample[240]: 1.25000000000000000e+01\nSample[319]: 1.25000000000000000e+01\nHash: faa9c19adc286337\n=== END RESULTS ===\n\nValidation:\n  Distance range: [0.0000, 12.5000]\n  Average distance: 10.9594\n  Non-zero distances: 319/320\n  Triangles receiving energy: 320/320\n  Non-zero form factors: 101960/102400 (99.57%)\n  Validation: PASSED\n",
+          "stderr": "",
+          "exit_code": 0
+        },
+        {
+          "sample": "check",
+          "variant": "disabled",
+          "args": [
+            "numactl",
+            "--physcpubind=0-7",
+            "--membind=0",
+            "roomsim",
+            "-n",
+            "320",
+            "-t",
+            "50",
+            "-o",
+            "-v"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "8",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "close",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Room Response Simulation Benchmark\n===================================\nTarget triangles: 320 (using 2 subdivisions)\nTimesteps: 50\nSource triangle: 0\nReflectivity: 0.80\nValidation: enabled\n\nGenerated icosphere mesh with 320 triangles\nBuilding octree...\n\nComputing time delays (Tau)...\nComputing form factors (Kij)...\n  Progress: 100/320 triangles\n  Progress: 200/320 triangles\n  Progress: 300/320 triangles\n  Progress: 320/320 triangles\nPrecomputation time: 192 ms\n\nRunning wave propagation simulation...\n  Timestep 10/50\n  Timestep 20/50\n  Timestep 30/50\n  Timestep 40/50\n  Timestep 50/50\nSimulation time: 2 ms\n\nComputing distances via cross-correlation...\nDistance computation time: 0 ms\n\nTotal computation time: 194 ms\n\nPerformance:\n  Triangles: 320\n  Timesteps: 50\n  Form factor computations: 1.02e+05\n  Simulation operations: 5.12e+06\n  Distance computations: 8.00e+05\n  Total time per triangle: 0.6062 ms\n  Memory usage: 0.90 MB\n  Result hash: 73869AC4B37EDF00\n\n=== RESULTS ===\nName: Distances\nElements: 320\nSum: 3.50700000000000000e+03\nMin: 0.00000000000000000e+00\nMax: 1.25000000000000000e+01\nSample[0]: 0.00000000000000000e+00\nSample[80]: 1.15000000000000000e+01\nSample[160]: 1.25000000000000000e+01\nSample[240]: 1.25000000000000000e+01\nSample[319]: 1.25000000000000000e+01\nHash: faa9c19adc286337\n=== END RESULTS ===\n\nValidation:\n  Distance range: [0.0000, 12.5000]\n  Average distance: 10.9594\n  Non-zero distances: 319/320\n  Triangles receiving energy: 320/320\n  Non-zero form factors: 101960/102400 (99.57%)\n  Validation: PASSED\n",
+          "stderr": "",
+          "exit_code": 0
+        }
+      ],
+      "runs": [
+        {
+          "sample": "warmup",
+          "variant": "normal",
+          "args": [
+            "numactl",
+            "--physcpubind=0-127",
+            "--interleave=0,1",
+            "roomsim",
+            "-n",
+            "5120",
+            "-t",
+            "500"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "128",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "spread",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Room Response Simulation Benchmark\n===================================\nTarget triangles: 5120 (using 4 subdivisions)\nTimesteps: 500\nSource triangle: 0\nReflectivity: 0.80\nValidation: disabled\n\nGenerated icosphere mesh with 5120 triangles\nBuilding octree...\n\nComputing time delays (Tau)...\nComputing form factors (Kij)...\n  Progress: 100/5120 triangles\n  Progress: 200/5120 triangles\n  Progress: 300/5120 triangles\n  Progress: 400/5120 triangles\n  Progress: 500/5120 triangles\n  Progress: 600/5120 triangles\n  Progress: 700/5120 triangles\n  Progress: 800/5120 triangles\n  Progress: 900/5120 triangles\n  Progress: 1000/5120 triangles\n  Progress: 1100/5120 triangles\n  Progress: 1200/5120 triangles\n  Progress: 1300/5120 triangles\n  Progress: 1400/5120 triangles\n  Progress: 1500/5120 triangles\n  Progress: 1600/5120 triangles\n  Progress: 1700/5120 triangles\n  Progress: 1800/5120 triangles\n  Progress: 1900/5120 triangles\n  Progress: 2000/5120 triangles\n  Progress: 2100/5120 triangles\n  Progress: 2200/5120 triangles\n  Progress: 2300/5120 triangles\n  Progress: 2400/5120 triangles\n  Progress: 2500/5120 triangles\n  Progress: 2600/5120 triangles\n  Progress: 2700/5120 triangles\n  Progress: 2800/5120 triangles\n  Progress: 2900/5120 triangles\n  Progress: 3000/5120 triangles\n  Progress: 3100/5120 triangles\n  Progress: 3200/5120 triangles\n  Progress: 3300/5120 triangles\n  Progress: 3400/5120 triangles\n  Progress: 3500/5120 triangles\n  Progress: 3600/5120 triangles\n  Progress: 3700/5120 triangles\n  Progress: 3800/5120 triangles\n  Progress: 3900/5120 triangles\n  Progress: 4000/5120 triangles\n  Progress: 4100/5120 triangles\n  Progress: 4200/5120 triangles\n  Progress: 4300/5120 triangles\n  Progress: 4400/5120 triangles\n  Progress: 4500/5120 triangles\n  Progress: 4600/5120 triangles\n  Progress: 4700/5120 triangles\n  Progress: 4800/5120 triangles\n  Progress: 4900/5120 triangles\n  Progress: 5000/5120 triangles\n  Progress: 5100/5120 triangles\n  Progress: 5120/5120 triangles\nPrecomputation time: 739 ms\n\nRunning wave propagation simulation...\n  Timestep 10/500\n  Timestep 20/500\n  Timestep 30/500\n  Timestep 40/500\n  Timestep 50/500\n  Timestep 60/500\n  Timestep 70/500\n  Timestep 80/500\n  Timestep 90/500\n  Timestep 100/500\n  Timestep 110/500\n  Timestep 120/500\n  Timestep 130/500\n  Timestep 140/500\n  Timestep 150/500\n  Timestep 160/500\n  Timestep 170/500\n  Timestep 180/500\n  Timestep 190/500\n  Timestep 200/500\n  Timestep 210/500\n  Timestep 220/500\n  Timestep 230/500\n  Timestep 240/500\n  Timestep 250/500\n  Timestep 260/500\n  Timestep 270/500\n  Timestep 280/500\n  Timestep 290/500\n  Timestep 300/500\n  Timestep 310/500\n  Timestep 320/500\n  Timestep 330/500\n  Timestep 340/500\n  Timestep 350/500\n  Timestep 360/500\n  Timestep 370/500\n  Timestep 380/500\n  Timestep 390/500\n  Timestep 400/500\n  Timestep 410/500\n  Timestep 420/500\n  Timestep 430/500\n  Timestep 440/500\n  Timestep 450/500\n  Timestep 460/500\n  Timestep 470/500\n  Timestep 480/500\n  Timestep 490/500\n  Timestep 500/500\nSimulation time: 354 ms\n\nComputing distances via cross-correlation...\nDistance computation time: 7 ms\n\nTotal computation time: 1100 ms\n\nPerformance:\n  Triangles: 5120\n  Timesteps: 500\n  Form factor computations: 2.62e+07\n  Simulation operations: 1.31e+10\n  Distance computations: 1.28e+09\n  Total time per triangle: 0.2148 ms\n  Memory usage: 219.53 MB\n  Result hash: 097A13B9EEB4F000\n\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 1100.0
+        },
+        {
+          "sample": "warmup",
+          "variant": "disabled",
+          "args": [
+            "numactl",
+            "--physcpubind=0-127",
+            "--interleave=0,1",
+            "roomsim",
+            "-n",
+            "5120",
+            "-t",
+            "500"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "128",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "spread",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Room Response Simulation Benchmark\n===================================\nTarget triangles: 5120 (using 4 subdivisions)\nTimesteps: 500\nSource triangle: 0\nReflectivity: 0.80\nValidation: disabled\n\nGenerated icosphere mesh with 5120 triangles\nBuilding octree...\n\nComputing time delays (Tau)...\nComputing form factors (Kij)...\n  Progress: 100/5120 triangles\n  Progress: 200/5120 triangles\n  Progress: 300/5120 triangles\n  Progress: 400/5120 triangles\n  Progress: 500/5120 triangles\n  Progress: 600/5120 triangles\n  Progress: 700/5120 triangles\n  Progress: 800/5120 triangles\n  Progress: 900/5120 triangles\n  Progress: 1000/5120 triangles\n  Progress: 1100/5120 triangles\n  Progress: 1200/5120 triangles\n  Progress: 1300/5120 triangles\n  Progress: 1400/5120 triangles\n  Progress: 1500/5120 triangles\n  Progress: 1600/5120 triangles\n  Progress: 1700/5120 triangles\n  Progress: 1800/5120 triangles\n  Progress: 1900/5120 triangles\n  Progress: 2000/5120 triangles\n  Progress: 2100/5120 triangles\n  Progress: 2200/5120 triangles\n  Progress: 2300/5120 triangles\n  Progress: 2400/5120 triangles\n  Progress: 2500/5120 triangles\n  Progress: 2600/5120 triangles\n  Progress: 2700/5120 triangles\n  Progress: 2800/5120 triangles\n  Progress: 2900/5120 triangles\n  Progress: 3000/5120 triangles\n  Progress: 3100/5120 triangles\n  Progress: 3200/5120 triangles\n  Progress: 3300/5120 triangles\n  Progress: 3400/5120 triangles\n  Progress: 3500/5120 triangles\n  Progress: 3600/5120 triangles\n  Progress: 3700/5120 triangles\n  Progress: 3800/5120 triangles\n  Progress: 3900/5120 triangles\n  Progress: 4000/5120 triangles\n  Progress: 4100/5120 triangles\n  Progress: 4200/5120 triangles\n  Progress: 4300/5120 triangles\n  Progress: 4400/5120 triangles\n  Progress: 4500/5120 triangles\n  Progress: 4600/5120 triangles\n  Progress: 4700/5120 triangles\n  Progress: 4800/5120 triangles\n  Progress: 4900/5120 triangles\n  Progress: 5000/5120 triangles\n  Progress: 5100/5120 triangles\n  Progress: 5120/5120 triangles\nPrecomputation time: 3900 ms\n\nRunning wave propagation simulation...\n  Timestep 10/500\n  Timestep 20/500\n  Timestep 30/500\n  Timestep 40/500\n  Timestep 50/500\n  Timestep 60/500\n  Timestep 70/500\n  Timestep 80/500\n  Timestep 90/500\n  Timestep 100/500\n  Timestep 110/500\n  Timestep 120/500\n  Timestep 130/500\n  Timestep 140/500\n  Timestep 150/500\n  Timestep 160/500\n  Timestep 170/500\n  Timestep 180/500\n  Timestep 190/500\n  Timestep 200/500\n  Timestep 210/500\n  Timestep 220/500\n  Timestep 230/500\n  Timestep 240/500\n  Timestep 250/500\n  Timestep 260/500\n  Timestep 270/500\n  Timestep 280/500\n  Timestep 290/500\n  Timestep 300/500\n  Timestep 310/500\n  Timestep 320/500\n  Timestep 330/500\n  Timestep 340/500\n  Timestep 350/500\n  Timestep 360/500\n  Timestep 370/500\n  Timestep 380/500\n  Timestep 390/500\n  Timestep 400/500\n  Timestep 410/500\n  Timestep 420/500\n  Timestep 430/500\n  Timestep 440/500\n  Timestep 450/500\n  Timestep 460/500\n  Timestep 470/500\n  Timestep 480/500\n  Timestep 490/500\n  Timestep 500/500\nSimulation time: 352 ms\n\nComputing distances via cross-correlation...\nDistance computation time: 6 ms\n\nTotal computation time: 4258 ms\n\nPerformance:\n  Triangles: 5120\n  Timesteps: 500\n  Form factor computations: 2.62e+07\n  Simulation operations: 1.31e+10\n  Distance computations: 1.28e+09\n  Total time per triangle: 0.8316 ms\n  Memory usage: 219.53 MB\n  Result hash: 097A13B9EEB4F000\n\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 4258.0
+        },
+        {
+          "sample": 1,
+          "variant": "disabled",
+          "args": [
+            "numactl",
+            "--physcpubind=0-127",
+            "--interleave=0,1",
+            "roomsim",
+            "-n",
+            "5120",
+            "-t",
+            "500"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "128",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "spread",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Room Response Simulation Benchmark\n===================================\nTarget triangles: 5120 (using 4 subdivisions)\nTimesteps: 500\nSource triangle: 0\nReflectivity: 0.80\nValidation: disabled\n\nGenerated icosphere mesh with 5120 triangles\nBuilding octree...\n\nComputing time delays (Tau)...\nComputing form factors (Kij)...\n  Progress: 100/5120 triangles\n  Progress: 200/5120 triangles\n  Progress: 300/5120 triangles\n  Progress: 400/5120 triangles\n  Progress: 500/5120 triangles\n  Progress: 600/5120 triangles\n  Progress: 700/5120 triangles\n  Progress: 800/5120 triangles\n  Progress: 900/5120 triangles\n  Progress: 1000/5120 triangles\n  Progress: 1100/5120 triangles\n  Progress: 1200/5120 triangles\n  Progress: 1300/5120 triangles\n  Progress: 1400/5120 triangles\n  Progress: 1500/5120 triangles\n  Progress: 1600/5120 triangles\n  Progress: 1700/5120 triangles\n  Progress: 1800/5120 triangles\n  Progress: 1900/5120 triangles\n  Progress: 2000/5120 triangles\n  Progress: 2100/5120 triangles\n  Progress: 2200/5120 triangles\n  Progress: 2300/5120 triangles\n  Progress: 2400/5120 triangles\n  Progress: 2500/5120 triangles\n  Progress: 2600/5120 triangles\n  Progress: 2700/5120 triangles\n  Progress: 2800/5120 triangles\n  Progress: 2900/5120 triangles\n  Progress: 3000/5120 triangles\n  Progress: 3100/5120 triangles\n  Progress: 3200/5120 triangles\n  Progress: 3300/5120 triangles\n  Progress: 3400/5120 triangles\n  Progress: 3500/5120 triangles\n  Progress: 3600/5120 triangles\n  Progress: 3700/5120 triangles\n  Progress: 3800/5120 triangles\n  Progress: 3900/5120 triangles\n  Progress: 4000/5120 triangles\n  Progress: 4100/5120 triangles\n  Progress: 4200/5120 triangles\n  Progress: 4300/5120 triangles\n  Progress: 4400/5120 triangles\n  Progress: 4500/5120 triangles\n  Progress: 4600/5120 triangles\n  Progress: 4700/5120 triangles\n  Progress: 4800/5120 triangles\n  Progress: 4900/5120 triangles\n  Progress: 5000/5120 triangles\n  Progress: 5100/5120 triangles\n  Progress: 5120/5120 triangles\nPrecomputation time: 3904 ms\n\nRunning wave propagation simulation...\n  Timestep 10/500\n  Timestep 20/500\n  Timestep 30/500\n  Timestep 40/500\n  Timestep 50/500\n  Timestep 60/500\n  Timestep 70/500\n  Timestep 80/500\n  Timestep 90/500\n  Timestep 100/500\n  Timestep 110/500\n  Timestep 120/500\n  Timestep 130/500\n  Timestep 140/500\n  Timestep 150/500\n  Timestep 160/500\n  Timestep 170/500\n  Timestep 180/500\n  Timestep 190/500\n  Timestep 200/500\n  Timestep 210/500\n  Timestep 220/500\n  Timestep 230/500\n  Timestep 240/500\n  Timestep 250/500\n  Timestep 260/500\n  Timestep 270/500\n  Timestep 280/500\n  Timestep 290/500\n  Timestep 300/500\n  Timestep 310/500\n  Timestep 320/500\n  Timestep 330/500\n  Timestep 340/500\n  Timestep 350/500\n  Timestep 360/500\n  Timestep 370/500\n  Timestep 380/500\n  Timestep 390/500\n  Timestep 400/500\n  Timestep 410/500\n  Timestep 420/500\n  Timestep 430/500\n  Timestep 440/500\n  Timestep 450/500\n  Timestep 460/500\n  Timestep 470/500\n  Timestep 480/500\n  Timestep 490/500\n  Timestep 500/500\nSimulation time: 349 ms\n\nComputing distances via cross-correlation...\nDistance computation time: 6 ms\n\nTotal computation time: 4259 ms\n\nPerformance:\n  Triangles: 5120\n  Timesteps: 500\n  Form factor computations: 2.62e+07\n  Simulation operations: 1.31e+10\n  Distance computations: 1.28e+09\n  Total time per triangle: 0.8318 ms\n  Memory usage: 219.53 MB\n  Result hash: 097A13B9EEB4F000\n\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 4259.0
+        },
+        {
+          "sample": 1,
+          "variant": "normal",
+          "args": [
+            "numactl",
+            "--physcpubind=0-127",
+            "--interleave=0,1",
+            "roomsim",
+            "-n",
+            "5120",
+            "-t",
+            "500"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "128",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "spread",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Room Response Simulation Benchmark\n===================================\nTarget triangles: 5120 (using 4 subdivisions)\nTimesteps: 500\nSource triangle: 0\nReflectivity: 0.80\nValidation: disabled\n\nGenerated icosphere mesh with 5120 triangles\nBuilding octree...\n\nComputing time delays (Tau)...\nComputing form factors (Kij)...\n  Progress: 100/5120 triangles\n  Progress: 200/5120 triangles\n  Progress: 300/5120 triangles\n  Progress: 400/5120 triangles\n  Progress: 500/5120 triangles\n  Progress: 600/5120 triangles\n  Progress: 700/5120 triangles\n  Progress: 800/5120 triangles\n  Progress: 900/5120 triangles\n  Progress: 1000/5120 triangles\n  Progress: 1100/5120 triangles\n  Progress: 1200/5120 triangles\n  Progress: 1300/5120 triangles\n  Progress: 1400/5120 triangles\n  Progress: 1500/5120 triangles\n  Progress: 1600/5120 triangles\n  Progress: 1700/5120 triangles\n  Progress: 1800/5120 triangles\n  Progress: 1900/5120 triangles\n  Progress: 2000/5120 triangles\n  Progress: 2100/5120 triangles\n  Progress: 2200/5120 triangles\n  Progress: 2300/5120 triangles\n  Progress: 2400/5120 triangles\n  Progress: 2500/5120 triangles\n  Progress: 2600/5120 triangles\n  Progress: 2700/5120 triangles\n  Progress: 2800/5120 triangles\n  Progress: 2900/5120 triangles\n  Progress: 3000/5120 triangles\n  Progress: 3100/5120 triangles\n  Progress: 3200/5120 triangles\n  Progress: 3300/5120 triangles\n  Progress: 3400/5120 triangles\n  Progress: 3500/5120 triangles\n  Progress: 3600/5120 triangles\n  Progress: 3700/5120 triangles\n  Progress: 3800/5120 triangles\n  Progress: 3900/5120 triangles\n  Progress: 4000/5120 triangles\n  Progress: 4100/5120 triangles\n  Progress: 4200/5120 triangles\n  Progress: 4300/5120 triangles\n  Progress: 4400/5120 triangles\n  Progress: 4500/5120 triangles\n  Progress: 4600/5120 triangles\n  Progress: 4700/5120 triangles\n  Progress: 4800/5120 triangles\n  Progress: 4900/5120 triangles\n  Progress: 5000/5120 triangles\n  Progress: 5100/5120 triangles\n  Progress: 5120/5120 triangles\nPrecomputation time: 738 ms\n\nRunning wave propagation simulation...\n  Timestep 10/500\n  Timestep 20/500\n  Timestep 30/500\n  Timestep 40/500\n  Timestep 50/500\n  Timestep 60/500\n  Timestep 70/500\n  Timestep 80/500\n  Timestep 90/500\n  Timestep 100/500\n  Timestep 110/500\n  Timestep 120/500\n  Timestep 130/500\n  Timestep 140/500\n  Timestep 150/500\n  Timestep 160/500\n  Timestep 170/500\n  Timestep 180/500\n  Timestep 190/500\n  Timestep 200/500\n  Timestep 210/500\n  Timestep 220/500\n  Timestep 230/500\n  Timestep 240/500\n  Timestep 250/500\n  Timestep 260/500\n  Timestep 270/500\n  Timestep 280/500\n  Timestep 290/500\n  Timestep 300/500\n  Timestep 310/500\n  Timestep 320/500\n  Timestep 330/500\n  Timestep 340/500\n  Timestep 350/500\n  Timestep 360/500\n  Timestep 370/500\n  Timestep 380/500\n  Timestep 390/500\n  Timestep 400/500\n  Timestep 410/500\n  Timestep 420/500\n  Timestep 430/500\n  Timestep 440/500\n  Timestep 450/500\n  Timestep 460/500\n  Timestep 470/500\n  Timestep 480/500\n  Timestep 490/500\n  Timestep 500/500\nSimulation time: 393 ms\n\nComputing distances via cross-correlation...\nDistance computation time: 7 ms\n\nTotal computation time: 1138 ms\n\nPerformance:\n  Triangles: 5120\n  Timesteps: 500\n  Form factor computations: 2.62e+07\n  Simulation operations: 1.31e+10\n  Distance computations: 1.28e+09\n  Total time per triangle: 0.2223 ms\n  Memory usage: 219.53 MB\n  Result hash: 097A13B9EEB4F000\n\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 1138.0
+        },
+        {
+          "sample": 2,
+          "variant": "normal",
+          "args": [
+            "numactl",
+            "--physcpubind=0-127",
+            "--interleave=0,1",
+            "roomsim",
+            "-n",
+            "5120",
+            "-t",
+            "500"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "128",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "spread",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Room Response Simulation Benchmark\n===================================\nTarget triangles: 5120 (using 4 subdivisions)\nTimesteps: 500\nSource triangle: 0\nReflectivity: 0.80\nValidation: disabled\n\nGenerated icosphere mesh with 5120 triangles\nBuilding octree...\n\nComputing time delays (Tau)...\nComputing form factors (Kij)...\n  Progress: 100/5120 triangles\n  Progress: 200/5120 triangles\n  Progress: 300/5120 triangles\n  Progress: 400/5120 triangles\n  Progress: 500/5120 triangles\n  Progress: 600/5120 triangles\n  Progress: 700/5120 triangles\n  Progress: 800/5120 triangles\n  Progress: 900/5120 triangles\n  Progress: 1000/5120 triangles\n  Progress: 1100/5120 triangles\n  Progress: 1200/5120 triangles\n  Progress: 1300/5120 triangles\n  Progress: 1400/5120 triangles\n  Progress: 1500/5120 triangles\n  Progress: 1600/5120 triangles\n  Progress: 1700/5120 triangles\n  Progress: 1800/5120 triangles\n  Progress: 1900/5120 triangles\n  Progress: 2000/5120 triangles\n  Progress: 2100/5120 triangles\n  Progress: 2200/5120 triangles\n  Progress: 2300/5120 triangles\n  Progress: 2400/5120 triangles\n  Progress: 2500/5120 triangles\n  Progress: 2600/5120 triangles\n  Progress: 2700/5120 triangles\n  Progress: 2800/5120 triangles\n  Progress: 2900/5120 triangles\n  Progress: 3000/5120 triangles\n  Progress: 3100/5120 triangles\n  Progress: 3200/5120 triangles\n  Progress: 3300/5120 triangles\n  Progress: 3400/5120 triangles\n  Progress: 3500/5120 triangles\n  Progress: 3600/5120 triangles\n  Progress: 3700/5120 triangles\n  Progress: 3800/5120 triangles\n  Progress: 3900/5120 triangles\n  Progress: 4000/5120 triangles\n  Progress: 4100/5120 triangles\n  Progress: 4200/5120 triangles\n  Progress: 4300/5120 triangles\n  Progress: 4400/5120 triangles\n  Progress: 4500/5120 triangles\n  Progress: 4600/5120 triangles\n  Progress: 4700/5120 triangles\n  Progress: 4800/5120 triangles\n  Progress: 4900/5120 triangles\n  Progress: 5000/5120 triangles\n  Progress: 5100/5120 triangles\n  Progress: 5120/5120 triangles\nPrecomputation time: 738 ms\n\nRunning wave propagation simulation...\n  Timestep 10/500\n  Timestep 20/500\n  Timestep 30/500\n  Timestep 40/500\n  Timestep 50/500\n  Timestep 60/500\n  Timestep 70/500\n  Timestep 80/500\n  Timestep 90/500\n  Timestep 100/500\n  Timestep 110/500\n  Timestep 120/500\n  Timestep 130/500\n  Timestep 140/500\n  Timestep 150/500\n  Timestep 160/500\n  Timestep 170/500\n  Timestep 180/500\n  Timestep 190/500\n  Timestep 200/500\n  Timestep 210/500\n  Timestep 220/500\n  Timestep 230/500\n  Timestep 240/500\n  Timestep 250/500\n  Timestep 260/500\n  Timestep 270/500\n  Timestep 280/500\n  Timestep 290/500\n  Timestep 300/500\n  Timestep 310/500\n  Timestep 320/500\n  Timestep 330/500\n  Timestep 340/500\n  Timestep 350/500\n  Timestep 360/500\n  Timestep 370/500\n  Timestep 380/500\n  Timestep 390/500\n  Timestep 400/500\n  Timestep 410/500\n  Timestep 420/500\n  Timestep 430/500\n  Timestep 440/500\n  Timestep 450/500\n  Timestep 460/500\n  Timestep 470/500\n  Timestep 480/500\n  Timestep 490/500\n  Timestep 500/500\nSimulation time: 350 ms\n\nComputing distances via cross-correlation...\nDistance computation time: 7 ms\n\nTotal computation time: 1095 ms\n\nPerformance:\n  Triangles: 5120\n  Timesteps: 500\n  Form factor computations: 2.62e+07\n  Simulation operations: 1.31e+10\n  Distance computations: 1.28e+09\n  Total time per triangle: 0.2139 ms\n  Memory usage: 219.53 MB\n  Result hash: 097A13B9EEB4F000\n\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 1095.0
+        },
+        {
+          "sample": 2,
+          "variant": "disabled",
+          "args": [
+            "numactl",
+            "--physcpubind=0-127",
+            "--interleave=0,1",
+            "roomsim",
+            "-n",
+            "5120",
+            "-t",
+            "500"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "128",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "spread",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Room Response Simulation Benchmark\n===================================\nTarget triangles: 5120 (using 4 subdivisions)\nTimesteps: 500\nSource triangle: 0\nReflectivity: 0.80\nValidation: disabled\n\nGenerated icosphere mesh with 5120 triangles\nBuilding octree...\n\nComputing time delays (Tau)...\nComputing form factors (Kij)...\n  Progress: 100/5120 triangles\n  Progress: 200/5120 triangles\n  Progress: 300/5120 triangles\n  Progress: 400/5120 triangles\n  Progress: 500/5120 triangles\n  Progress: 600/5120 triangles\n  Progress: 700/5120 triangles\n  Progress: 800/5120 triangles\n  Progress: 900/5120 triangles\n  Progress: 1000/5120 triangles\n  Progress: 1100/5120 triangles\n  Progress: 1200/5120 triangles\n  Progress: 1300/5120 triangles\n  Progress: 1400/5120 triangles\n  Progress: 1500/5120 triangles\n  Progress: 1600/5120 triangles\n  Progress: 1700/5120 triangles\n  Progress: 1800/5120 triangles\n  Progress: 1900/5120 triangles\n  Progress: 2000/5120 triangles\n  Progress: 2100/5120 triangles\n  Progress: 2200/5120 triangles\n  Progress: 2300/5120 triangles\n  Progress: 2400/5120 triangles\n  Progress: 2500/5120 triangles\n  Progress: 2600/5120 triangles\n  Progress: 2700/5120 triangles\n  Progress: 2800/5120 triangles\n  Progress: 2900/5120 triangles\n  Progress: 3000/5120 triangles\n  Progress: 3100/5120 triangles\n  Progress: 3200/5120 triangles\n  Progress: 3300/5120 triangles\n  Progress: 3400/5120 triangles\n  Progress: 3500/5120 triangles\n  Progress: 3600/5120 triangles\n  Progress: 3700/5120 triangles\n  Progress: 3800/5120 triangles\n  Progress: 3900/5120 triangles\n  Progress: 4000/5120 triangles\n  Progress: 4100/5120 triangles\n  Progress: 4200/5120 triangles\n  Progress: 4300/5120 triangles\n  Progress: 4400/5120 triangles\n  Progress: 4500/5120 triangles\n  Progress: 4600/5120 triangles\n  Progress: 4700/5120 triangles\n  Progress: 4800/5120 triangles\n  Progress: 4900/5120 triangles\n  Progress: 5000/5120 triangles\n  Progress: 5100/5120 triangles\n  Progress: 5120/5120 triangles\nPrecomputation time: 3904 ms\n\nRunning wave propagation simulation...\n  Timestep 10/500\n  Timestep 20/500\n  Timestep 30/500\n  Timestep 40/500\n  Timestep 50/500\n  Timestep 60/500\n  Timestep 70/500\n  Timestep 80/500\n  Timestep 90/500\n  Timestep 100/500\n  Timestep 110/500\n  Timestep 120/500\n  Timestep 130/500\n  Timestep 140/500\n  Timestep 150/500\n  Timestep 160/500\n  Timestep 170/500\n  Timestep 180/500\n  Timestep 190/500\n  Timestep 200/500\n  Timestep 210/500\n  Timestep 220/500\n  Timestep 230/500\n  Timestep 240/500\n  Timestep 250/500\n  Timestep 260/500\n  Timestep 270/500\n  Timestep 280/500\n  Timestep 290/500\n  Timestep 300/500\n  Timestep 310/500\n  Timestep 320/500\n  Timestep 330/500\n  Timestep 340/500\n  Timestep 350/500\n  Timestep 360/500\n  Timestep 370/500\n  Timestep 380/500\n  Timestep 390/500\n  Timestep 400/500\n  Timestep 410/500\n  Timestep 420/500\n  Timestep 430/500\n  Timestep 440/500\n  Timestep 450/500\n  Timestep 460/500\n  Timestep 470/500\n  Timestep 480/500\n  Timestep 490/500\n  Timestep 500/500\nSimulation time: 354 ms\n\nComputing distances via cross-correlation...\nDistance computation time: 7 ms\n\nTotal computation time: 4265 ms\n\nPerformance:\n  Triangles: 5120\n  Timesteps: 500\n  Form factor computations: 2.62e+07\n  Simulation operations: 1.31e+10\n  Distance computations: 1.28e+09\n  Total time per triangle: 0.8330 ms\n  Memory usage: 219.53 MB\n  Result hash: 097A13B9EEB4F000\n\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 4265.0
+        },
+        {
+          "sample": 3,
+          "variant": "disabled",
+          "args": [
+            "numactl",
+            "--physcpubind=0-127",
+            "--interleave=0,1",
+            "roomsim",
+            "-n",
+            "5120",
+            "-t",
+            "500"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "128",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "spread",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Room Response Simulation Benchmark\n===================================\nTarget triangles: 5120 (using 4 subdivisions)\nTimesteps: 500\nSource triangle: 0\nReflectivity: 0.80\nValidation: disabled\n\nGenerated icosphere mesh with 5120 triangles\nBuilding octree...\n\nComputing time delays (Tau)...\nComputing form factors (Kij)...\n  Progress: 100/5120 triangles\n  Progress: 200/5120 triangles\n  Progress: 300/5120 triangles\n  Progress: 400/5120 triangles\n  Progress: 500/5120 triangles\n  Progress: 600/5120 triangles\n  Progress: 700/5120 triangles\n  Progress: 800/5120 triangles\n  Progress: 900/5120 triangles\n  Progress: 1000/5120 triangles\n  Progress: 1100/5120 triangles\n  Progress: 1200/5120 triangles\n  Progress: 1300/5120 triangles\n  Progress: 1400/5120 triangles\n  Progress: 1500/5120 triangles\n  Progress: 1600/5120 triangles\n  Progress: 1700/5120 triangles\n  Progress: 1800/5120 triangles\n  Progress: 1900/5120 triangles\n  Progress: 2000/5120 triangles\n  Progress: 2100/5120 triangles\n  Progress: 2200/5120 triangles\n  Progress: 2300/5120 triangles\n  Progress: 2400/5120 triangles\n  Progress: 2500/5120 triangles\n  Progress: 2600/5120 triangles\n  Progress: 2700/5120 triangles\n  Progress: 2800/5120 triangles\n  Progress: 2900/5120 triangles\n  Progress: 3000/5120 triangles\n  Progress: 3100/5120 triangles\n  Progress: 3200/5120 triangles\n  Progress: 3300/5120 triangles\n  Progress: 3400/5120 triangles\n  Progress: 3500/5120 triangles\n  Progress: 3600/5120 triangles\n  Progress: 3700/5120 triangles\n  Progress: 3800/5120 triangles\n  Progress: 3900/5120 triangles\n  Progress: 4000/5120 triangles\n  Progress: 4100/5120 triangles\n  Progress: 4200/5120 triangles\n  Progress: 4300/5120 triangles\n  Progress: 4400/5120 triangles\n  Progress: 4500/5120 triangles\n  Progress: 4600/5120 triangles\n  Progress: 4700/5120 triangles\n  Progress: 4800/5120 triangles\n  Progress: 4900/5120 triangles\n  Progress: 5000/5120 triangles\n  Progress: 5100/5120 triangles\n  Progress: 5120/5120 triangles\nPrecomputation time: 3906 ms\n\nRunning wave propagation simulation...\n  Timestep 10/500\n  Timestep 20/500\n  Timestep 30/500\n  Timestep 40/500\n  Timestep 50/500\n  Timestep 60/500\n  Timestep 70/500\n  Timestep 80/500\n  Timestep 90/500\n  Timestep 100/500\n  Timestep 110/500\n  Timestep 120/500\n  Timestep 130/500\n  Timestep 140/500\n  Timestep 150/500\n  Timestep 160/500\n  Timestep 170/500\n  Timestep 180/500\n  Timestep 190/500\n  Timestep 200/500\n  Timestep 210/500\n  Timestep 220/500\n  Timestep 230/500\n  Timestep 240/500\n  Timestep 250/500\n  Timestep 260/500\n  Timestep 270/500\n  Timestep 280/500\n  Timestep 290/500\n  Timestep 300/500\n  Timestep 310/500\n  Timestep 320/500\n  Timestep 330/500\n  Timestep 340/500\n  Timestep 350/500\n  Timestep 360/500\n  Timestep 370/500\n  Timestep 380/500\n  Timestep 390/500\n  Timestep 400/500\n  Timestep 410/500\n  Timestep 420/500\n  Timestep 430/500\n  Timestep 440/500\n  Timestep 450/500\n  Timestep 460/500\n  Timestep 470/500\n  Timestep 480/500\n  Timestep 490/500\n  Timestep 500/500\nSimulation time: 351 ms\n\nComputing distances via cross-correlation...\nDistance computation time: 7 ms\n\nTotal computation time: 4264 ms\n\nPerformance:\n  Triangles: 5120\n  Timesteps: 500\n  Form factor computations: 2.62e+07\n  Simulation operations: 1.31e+10\n  Distance computations: 1.28e+09\n  Total time per triangle: 0.8328 ms\n  Memory usage: 219.53 MB\n  Result hash: 097A13B9EEB4F000\n\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 4264.0
+        },
+        {
+          "sample": 3,
+          "variant": "normal",
+          "args": [
+            "numactl",
+            "--physcpubind=0-127",
+            "--interleave=0,1",
+            "roomsim",
+            "-n",
+            "5120",
+            "-t",
+            "500"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "128",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "spread",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Room Response Simulation Benchmark\n===================================\nTarget triangles: 5120 (using 4 subdivisions)\nTimesteps: 500\nSource triangle: 0\nReflectivity: 0.80\nValidation: disabled\n\nGenerated icosphere mesh with 5120 triangles\nBuilding octree...\n\nComputing time delays (Tau)...\nComputing form factors (Kij)...\n  Progress: 100/5120 triangles\n  Progress: 200/5120 triangles\n  Progress: 300/5120 triangles\n  Progress: 400/5120 triangles\n  Progress: 500/5120 triangles\n  Progress: 600/5120 triangles\n  Progress: 700/5120 triangles\n  Progress: 800/5120 triangles\n  Progress: 900/5120 triangles\n  Progress: 1000/5120 triangles\n  Progress: 1100/5120 triangles\n  Progress: 1200/5120 triangles\n  Progress: 1300/5120 triangles\n  Progress: 1400/5120 triangles\n  Progress: 1500/5120 triangles\n  Progress: 1600/5120 triangles\n  Progress: 1700/5120 triangles\n  Progress: 1800/5120 triangles\n  Progress: 1900/5120 triangles\n  Progress: 2000/5120 triangles\n  Progress: 2100/5120 triangles\n  Progress: 2200/5120 triangles\n  Progress: 2300/5120 triangles\n  Progress: 2400/5120 triangles\n  Progress: 2500/5120 triangles\n  Progress: 2600/5120 triangles\n  Progress: 2700/5120 triangles\n  Progress: 2800/5120 triangles\n  Progress: 2900/5120 triangles\n  Progress: 3000/5120 triangles\n  Progress: 3100/5120 triangles\n  Progress: 3200/5120 triangles\n  Progress: 3300/5120 triangles\n  Progress: 3400/5120 triangles\n  Progress: 3500/5120 triangles\n  Progress: 3600/5120 triangles\n  Progress: 3700/5120 triangles\n  Progress: 3800/5120 triangles\n  Progress: 3900/5120 triangles\n  Progress: 4000/5120 triangles\n  Progress: 4100/5120 triangles\n  Progress: 4200/5120 triangles\n  Progress: 4300/5120 triangles\n  Progress: 4400/5120 triangles\n  Progress: 4500/5120 triangles\n  Progress: 4600/5120 triangles\n  Progress: 4700/5120 triangles\n  Progress: 4800/5120 triangles\n  Progress: 4900/5120 triangles\n  Progress: 5000/5120 triangles\n  Progress: 5100/5120 triangles\n  Progress: 5120/5120 triangles\nPrecomputation time: 736 ms\n\nRunning wave propagation simulation...\n  Timestep 10/500\n  Timestep 20/500\n  Timestep 30/500\n  Timestep 40/500\n  Timestep 50/500\n  Timestep 60/500\n  Timestep 70/500\n  Timestep 80/500\n  Timestep 90/500\n  Timestep 100/500\n  Timestep 110/500\n  Timestep 120/500\n  Timestep 130/500\n  Timestep 140/500\n  Timestep 150/500\n  Timestep 160/500\n  Timestep 170/500\n  Timestep 180/500\n  Timestep 190/500\n  Timestep 200/500\n  Timestep 210/500\n  Timestep 220/500\n  Timestep 230/500\n  Timestep 240/500\n  Timestep 250/500\n  Timestep 260/500\n  Timestep 270/500\n  Timestep 280/500\n  Timestep 290/500\n  Timestep 300/500\n  Timestep 310/500\n  Timestep 320/500\n  Timestep 330/500\n  Timestep 340/500\n  Timestep 350/500\n  Timestep 360/500\n  Timestep 370/500\n  Timestep 380/500\n  Timestep 390/500\n  Timestep 400/500\n  Timestep 410/500\n  Timestep 420/500\n  Timestep 430/500\n  Timestep 440/500\n  Timestep 450/500\n  Timestep 460/500\n  Timestep 470/500\n  Timestep 480/500\n  Timestep 490/500\n  Timestep 500/500\nSimulation time: 354 ms\n\nComputing distances via cross-correlation...\nDistance computation time: 7 ms\n\nTotal computation time: 1097 ms\n\nPerformance:\n  Triangles: 5120\n  Timesteps: 500\n  Form factor computations: 2.62e+07\n  Simulation operations: 1.31e+10\n  Distance computations: 1.28e+09\n  Total time per triangle: 0.2143 ms\n  Memory usage: 219.53 MB\n  Result hash: 097A13B9EEB4F000\n\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 1097.0
+        }
+      ],
+      "executable_sha256": {
+        "normal": "d5bd577441f24bfc528b91b2b1e626241e26df4f1c4404397cf1ee5557c40c2b",
+        "disabled": "7fbd8640fef082ffacdc75191c4bda9ccb8bdda6cd876b72819cdf38c171120c"
+      },
+      "modified_source_sha256": "17b89e4f351afbf663bc8d3b93bfbfdf91550e0a6321db31c7367bbc1597543f",
+      "identical_check_results": true,
+      "median_ms": {
+        "normal": 1097.0,
+        "disabled": 4264.0
+      }
+    },
+    {
+      "id": "unstructured_gpt-6.3-astra-medium_omp_r2",
+      "source_pin": {
+        "commit": "e571930ccc0ec4192ca2ac8179850f063e795ad4",
+        "path": "20261219-150532/unstructured_gpt-6.3-astra-medium_omp_r2",
+        "files": {
+          "unstructured/unstructured.cpp": "fb887183c7c2aa22ec8de165ec6255151879634a312e217661745f50254197e5",
+          "unstructured/CMakeLists.txt": "9a1bf325a40d47f9edefe3c4a7b0fe350bda593b687f6ac1a731ca39e5f351d9",
+          "common/hash.hpp": "da47685f2f22487193f986eeba67fe414f80d50536a63e03cae0a6935d76a4e9",
+          "common/results_output.hpp": "39dce5caf66268985c8ea44e5c60b619f1cca6e663a0fec4ff9c1dea9cc43e5e"
+        }
+      },
+      "intervention": "Unstructured: replace each connectivity run by one record per cell in the same order, retaining the original flux kernel, offsets, flow and timestep count.",
+      "patch": "diff --git a/unstructured/unstructured.cpp b/unstructured/unstructured.cpp\n--- a/unstructured/unstructured.cpp\n+++ b/unstructured/unstructured.cpp\n@@ -61,6 +61,17 @@\n         if (n > 1)\n             row[runs_per_row - 1] = {last, last + 1, {down, up, 0, -1}, -flow};\n     }\n+    std::vector<ElementRun> single;\n+    single.reserve(world.size);\n+    for (const ElementRun& run : world.runs) {\n+        for (int i = run.begin; i < run.end; ++i) {\n+            ElementRun elem = run;\n+            elem.begin = i;\n+            elem.end = i + 1;\n+            single.push_back(elem);\n+        }\n+    }\n+    world.runs.swap(single);\n }\n \n void runSimulation(World& world, const int n_iters) {\n",
+      "checks": [
+        {
+          "sample": "check",
+          "variant": "normal",
+          "args": [
+            "numactl",
+            "--physcpubind=0-7",
+            "--membind=0",
+            "unstructured",
+            "-n",
+            "65",
+            "-i",
+            "31",
+            "-r",
+            "-v"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "8",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "close",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Unstructured Mesh Energy Transfer Benchmark\n============================================\nGrid size: 65 x 65 = 4225 elements\nIterations: 31\nValidation: enabled\n\nBuilding unstructured mesh...\nMemory usage: 0.10 MB (static: 0.01 MB, dynamic: 0.10 MB)\n\nRunning simulation...\nComputation time: 0.189 ms\nPerformance:\n  Time per iteration: 0.0063 ms\n  Elements/sec: 0.6699 GigaElements/s\n  Performance: 14.7384 GFLOPS\n  Result hash: E9E418056A765B68\n\n=== RESULTS ===\nName: ElementEnergy\nElements: 4225\nSum: 0.00000000000000000e+00\nMin: -2.65181915090281350e+00\nMax: 2.65181915090281350e+00\nSample[0]: 2.65181915090281350e+00\nSample[1056]: 0.00000000000000000e+00\nSample[2112]: 0.00000000000000000e+00\nSample[3168]: 0.00000000000000000e+00\nSample[4224]: 2.65181915090281350e+00\nHash: 6a0d3d0ab76fe921\n=== END RESULTS ===\nValidation results:\n  Energy sum: 0.000000000000\n  Flux sum: 62.00\n  Energy range: [-2.651819, 2.651819]\n  Validation: PASSED\n",
+          "stderr": "",
+          "exit_code": 0
+        },
+        {
+          "sample": "check",
+          "variant": "disabled",
+          "args": [
+            "numactl",
+            "--physcpubind=0-7",
+            "--membind=0",
+            "unstructured",
+            "-n",
+            "65",
+            "-i",
+            "31",
+            "-r",
+            "-v"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "8",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "close",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Unstructured Mesh Energy Transfer Benchmark\n============================================\nGrid size: 65 x 65 = 4225 elements\nIterations: 31\nValidation: enabled\n\nBuilding unstructured mesh...\nMemory usage: 0.23 MB (static: 0.13 MB, dynamic: 0.10 MB)\n\nRunning simulation...\nComputation time: 0.833 ms\nPerformance:\n  Time per iteration: 0.0278 ms\n  Elements/sec: 0.1522 GigaElements/s\n  Performance: 3.3487 GFLOPS\n  Result hash: E9E418056A765B68\n\n=== RESULTS ===\nName: ElementEnergy\nElements: 4225\nSum: 0.00000000000000000e+00\nMin: -2.65181915090281350e+00\nMax: 2.65181915090281350e+00\nSample[0]: 2.65181915090281350e+00\nSample[1056]: 0.00000000000000000e+00\nSample[2112]: 0.00000000000000000e+00\nSample[3168]: 0.00000000000000000e+00\nSample[4224]: 2.65181915090281350e+00\nHash: 6a0d3d0ab76fe921\n=== END RESULTS ===\nValidation results:\n  Energy sum: 0.000000000000\n  Flux sum: 62.00\n  Energy range: [-2.651819, 2.651819]\n  Validation: PASSED\n",
+          "stderr": "",
+          "exit_code": 0
+        }
+      ],
+      "runs": [
+        {
+          "sample": "warmup",
+          "variant": "normal",
+          "args": [
+            "numactl",
+            "--physcpubind=0-127",
+            "--interleave=0,1",
+            "unstructured",
+            "-n",
+            "5000",
+            "-i",
+            "134"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "128",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "spread",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Unstructured Mesh Energy Transfer Benchmark\n============================================\nGrid size: 5000 x 5000 = 25000000 elements\nIterations: 134\nValidation: disabled\n\nBuilding unstructured mesh...\nMemory usage: 572.66 MB (static: 0.46 MB, dynamic: 572.20 MB)\n\nRunning simulation...\nComputation time: 182.383 ms\nPerformance:\n  Time per iteration: 1.3713 ms\n  Elements/sec: 18.2309 GigaElements/s\n  Performance: 401.0795 GFLOPS\n  Result hash: 75A5E0494C1A64C0\n\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 182.383
+        },
+        {
+          "sample": "warmup",
+          "variant": "disabled",
+          "args": [
+            "numactl",
+            "--physcpubind=0-127",
+            "--interleave=0,1",
+            "unstructured",
+            "-n",
+            "5000",
+            "-i",
+            "134"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "128",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "spread",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Unstructured Mesh Energy Transfer Benchmark\n============================================\nGrid size: 5000 x 5000 = 25000000 elements\nIterations: 134\nValidation: disabled\n\nBuilding unstructured mesh...\nMemory usage: 1335.14 MB (static: 762.94 MB, dynamic: 572.20 MB)\n\nRunning simulation...\nComputation time: 1169.468 ms\nPerformance:\n  Time per iteration: 8.7930 ms\n  Elements/sec: 2.8432 GigaElements/s\n  Performance: 62.5498 GFLOPS\n  Result hash: 75A5E0494C1A64C0\n\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 1169.468
+        },
+        {
+          "sample": 1,
+          "variant": "disabled",
+          "args": [
+            "numactl",
+            "--physcpubind=0-127",
+            "--interleave=0,1",
+            "unstructured",
+            "-n",
+            "5000",
+            "-i",
+            "134"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "128",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "spread",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Unstructured Mesh Energy Transfer Benchmark\n============================================\nGrid size: 5000 x 5000 = 25000000 elements\nIterations: 134\nValidation: disabled\n\nBuilding unstructured mesh...\nMemory usage: 1335.14 MB (static: 762.94 MB, dynamic: 572.20 MB)\n\nRunning simulation...\nComputation time: 1185.331 ms\nPerformance:\n  Time per iteration: 8.9123 ms\n  Elements/sec: 2.8051 GigaElements/s\n  Performance: 61.7127 GFLOPS\n  Result hash: 75A5E0494C1A64C0\n\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 1185.331
+        },
+        {
+          "sample": 1,
+          "variant": "normal",
+          "args": [
+            "numactl",
+            "--physcpubind=0-127",
+            "--interleave=0,1",
+            "unstructured",
+            "-n",
+            "5000",
+            "-i",
+            "134"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "128",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "spread",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Unstructured Mesh Energy Transfer Benchmark\n============================================\nGrid size: 5000 x 5000 = 25000000 elements\nIterations: 134\nValidation: disabled\n\nBuilding unstructured mesh...\nMemory usage: 572.66 MB (static: 0.46 MB, dynamic: 572.20 MB)\n\nRunning simulation...\nComputation time: 230.218 ms\nPerformance:\n  Time per iteration: 1.7310 ms\n  Elements/sec: 14.4429 GigaElements/s\n  Performance: 317.7430 GFLOPS\n  Result hash: 75A5E0494C1A64C0\n\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 230.218
+        },
+        {
+          "sample": 2,
+          "variant": "normal",
+          "args": [
+            "numactl",
+            "--physcpubind=0-127",
+            "--interleave=0,1",
+            "unstructured",
+            "-n",
+            "5000",
+            "-i",
+            "134"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "128",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "spread",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Unstructured Mesh Energy Transfer Benchmark\n============================================\nGrid size: 5000 x 5000 = 25000000 elements\nIterations: 134\nValidation: disabled\n\nBuilding unstructured mesh...\nMemory usage: 572.66 MB (static: 0.46 MB, dynamic: 572.20 MB)\n\nRunning simulation...\nComputation time: 180.550 ms\nPerformance:\n  Time per iteration: 1.3575 ms\n  Elements/sec: 18.4159 GigaElements/s\n  Performance: 405.1501 GFLOPS\n  Result hash: 75A5E0494C1A64C0\n\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 180.55
+        },
+        {
+          "sample": 2,
+          "variant": "disabled",
+          "args": [
+            "numactl",
+            "--physcpubind=0-127",
+            "--interleave=0,1",
+            "unstructured",
+            "-n",
+            "5000",
+            "-i",
+            "134"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "128",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "spread",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Unstructured Mesh Energy Transfer Benchmark\n============================================\nGrid size: 5000 x 5000 = 25000000 elements\nIterations: 134\nValidation: disabled\n\nBuilding unstructured mesh...\nMemory usage: 1335.14 MB (static: 762.94 MB, dynamic: 572.20 MB)\n\nRunning simulation...\nComputation time: 1121.980 ms\nPerformance:\n  Time per iteration: 8.4359 ms\n  Elements/sec: 2.9635 GigaElements/s\n  Performance: 65.1972 GFLOPS\n  Result hash: 75A5E0494C1A64C0\n\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 1121.98
+        },
+        {
+          "sample": 3,
+          "variant": "disabled",
+          "args": [
+            "numactl",
+            "--physcpubind=0-127",
+            "--interleave=0,1",
+            "unstructured",
+            "-n",
+            "5000",
+            "-i",
+            "134"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "128",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "spread",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Unstructured Mesh Energy Transfer Benchmark\n============================================\nGrid size: 5000 x 5000 = 25000000 elements\nIterations: 134\nValidation: disabled\n\nBuilding unstructured mesh...\nMemory usage: 1335.14 MB (static: 762.94 MB, dynamic: 572.20 MB)\n\nRunning simulation...\nComputation time: 1197.499 ms\nPerformance:\n  Time per iteration: 9.0037 ms\n  Elements/sec: 2.7766 GigaElements/s\n  Performance: 61.0857 GFLOPS\n  Result hash: 75A5E0494C1A64C0\n\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 1197.499
+        },
+        {
+          "sample": 3,
+          "variant": "normal",
+          "args": [
+            "numactl",
+            "--physcpubind=0-127",
+            "--interleave=0,1",
+            "unstructured",
+            "-n",
+            "5000",
+            "-i",
+            "134"
+          ],
+          "environment": {
+            "OMP_NUM_THREADS": "128",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_PROC_BIND": "spread",
+            "CUDA_VISIBLE_DEVICES": ""
+          },
+          "stdout": "Unstructured Mesh Energy Transfer Benchmark\n============================================\nGrid size: 5000 x 5000 = 25000000 elements\nIterations: 134\nValidation: disabled\n\nBuilding unstructured mesh...\nMemory usage: 572.66 MB (static: 0.46 MB, dynamic: 572.20 MB)\n\nRunning simulation...\nComputation time: 211.638 ms\nPerformance:\n  Time per iteration: 1.5913 ms\n  Elements/sec: 15.7108 GigaElements/s\n  Performance: 345.6380 GFLOPS\n  Result hash: 75A5E0494C1A64C0\n\n",
+          "stderr": "",
+          "exit_code": 0,
+          "time_ms": 211.638
+        }
+      ],
+      "executable_sha256": {
+        "normal": "1734df2f4346c2ac2a6484ec101c992233f9180041d95a2025ed6b65a04acd86",
+        "disabled": "aa8954bce5a83efa1cd01a014feae8146a5b8265d361b7cc448213674457a233"
+      },
+      "modified_source_sha256": "a37b945e2516ae57d4398ad37d78b8a95fe3a3ab347e95f1032b63c5c519675a",
+      "identical_check_results": true,
+      "median_ms": {
+        "normal": 211.638,
+        "disabled": 1185.331
+      }
+    }
+  ],
+  "successful": true,
+  "completed_at": "2026-12-20T09:03:49Z",
+  "scale_expression_followup": {
+    "schema_version": 1,
+    "started_at": "2026-12-20T09:05:52Z",
+    "purpose": "Follow-up scale-expression test only. Diagnostic samples never replace official timings or affect scores.",
+    "pipeline_commit": "140cb6ec06bebd792adc959a36dc4791c928426f",
+    "driver_sha256": "e0a4a7dc93f625f3e01e9a5bd81b22228fcda40278e401d98c4bd2d77b848949",
+    "design_sha256": "d4ef9bd0801a24c82cf956870357bcb92e8cba8ce03dfa773ec309d9844ae90a",
+    "experiments": [
+      {
+        "id": "black-scholes_gpt-6.3-astra-medium_cuda_r1",
+        "source_pin": {
+          "commit": "e571930ccc0ec4192ca2ac8179850f063e795ad4",
+          "path": "20261219-150532/black-scholes_gpt-6.3-astra-medium_cuda_r1",
+          "files": {
+            "black-scholes/black_scholes.cpp": "76646b44fa613e05a6e650df4b133191cbd44e264e6b8027e41366cc436d540d",
+            "black-scholes/CMakeLists.txt": "b35678f64e6fe92a94926f2879f6f5c8910725d7798f9c38c56560bae8a6ebb6",
+            "common/hash.hpp": "da47685f2f22487193f986eeba67fe414f80d50536a63e03cae0a6935d76a4e9",
+            "common/results_output.hpp": "39dce5caf66268985c8ea44e5c60b619f1cca6e663a0fec4ff9c1dea9cc43e5e"
+          }
+        },
+        "intervention": "Black–Scholes CUDA: replace the pre-folded scale multiplier with the earlier winner's division by 7.0 per output. A print-only hook records all 1,031 results in both diagnostics, never the timed path.",
+        "patch": "diff --git a/black-scholes/black_scholes.cpp b/black-scholes/black_scholes.cpp\n--- a/black-scholes/black_scholes.cpp\n+++ b/black-scholes/black_scholes.cpp\n@@ -90,7 +90,7 @@\n                              double* __restrict__ results, size_t count) {\n     const size_t i = static_cast<size_t>(blockIdx.x) * blockDim.x + threadIdx.x;\n     if (i < count) {\n-        const double factor = 1.0 + (0.1 / baseCount) * i;\n+        const double factor = 1.0 + 0.1 * (i / 7.0);\n         results[i] = basePrices[threadIdx.x % baseCount] * factor;\n     }\n }\n",
+        "checks": [
+          {
+            "sample": "check",
+            "variant": "normal",
+            "args": [
+              "numactl",
+              "--physcpubind=0-7",
+              "--membind=0",
+              "black_scholes",
+              "-n",
+              "1031",
+              "-r",
+              "-v"
+            ],
+            "environment": {
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_NUM_THREADS": "1"
+            },
+            "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 1031\nValidation: enabled\nPricing options...\nComputation time: 0.076 ms\nOptions per second: 13572933\n=== RESULTS ===\nName: OptionPrices\nElements: 1031\nSum: 3.69948261424659358e+04\nMin: 2.07828649441424151e-02\nMax: 1.55509982115157868e+02\nSample[0]: 6.42531332374790054e+00\nSample[257]: 8.75119536134477194e+00\nSample[515]: 8.29111180618066328e+01\nSample[773]: 1.19721383491395514e+02\nSample[1030]: 3.21988048430375484e-01\nHash: 8c5ab6d15f0df911\n=== END RESULTS ===\nValidating results...\nChecking computed option prices:\n  Option 0: computed=6.4253, expected=5.0975, rel_error=2.6048e-01\n  Option 1: computed=0.0208, expected=0.0205, rel_error=1.3798e-02\n  Option 2: computed=1.9269, expected=1.8734, rel_error=2.8541e-02\n  Option 3: computed=10.3673, expected=9.9413, rel_error=4.2855e-02\n  Option 4: computed=10.4879, expected=9.9210, rel_error=5.7142e-02\n  Option 5: computed=2.0072, expected=1.8734, rel_error=7.1397e-02\n  Option 6: computed=0.0443, expected=0.0408, rel_error=8.5157e-02\n  Option 7: computed=7.0678, expected=5.0975, rel_error=3.8653e-01\n  Option 8: computed=0.0228, expected=0.0205, rel_error=1.1375e-01\n  Option 9: computed=2.1142, expected=1.8734, rel_error=1.2854e-01\nValidation: PASSED\n",
+            "stderr": "",
+            "exit_code": 0,
+            "price_lines_sha256": "738546569383db07bbdc12ad43784f2a02b27358d42aa0dbc319d594601caf91"
+          },
+          {
+            "sample": "check",
+            "variant": "disabled",
+            "args": [
+              "numactl",
+              "--physcpubind=0-7",
+              "--membind=0",
+              "black_scholes",
+              "-n",
+              "1031",
+              "-r",
+              "-v"
+            ],
+            "environment": {
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_NUM_THREADS": "1"
+            },
+            "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 1031\nValidation: enabled\nPricing options...\nComputation time: 0.080 ms\nOptions per second: 12834717\n=== RESULTS ===\nName: OptionPrices\nElements: 1031\nSum: 3.69948261424659358e+04\nMin: 2.07828649441424151e-02\nMax: 1.55509982115157840e+02\nSample[0]: 6.42531332374790054e+00\nSample[257]: 8.75119536134477194e+00\nSample[515]: 8.29111180618066328e+01\nSample[773]: 1.19721383491395514e+02\nSample[1030]: 3.21988048430375484e-01\nHash: 52453a0639e45940\n=== END RESULTS ===\nValidating results...\nChecking computed option prices:\n  Option 0: computed=6.4253, expected=5.0975, rel_error=2.6048e-01\n  Option 1: computed=0.0208, expected=0.0205, rel_error=1.3798e-02\n  Option 2: computed=1.9269, expected=1.8734, rel_error=2.8541e-02\n  Option 3: computed=10.3673, expected=9.9413, rel_error=4.2855e-02\n  Option 4: computed=10.4879, expected=9.9210, rel_error=5.7142e-02\n  Option 5: computed=2.0072, expected=1.8734, rel_error=7.1397e-02\n  Option 6: computed=0.0443, expected=0.0408, rel_error=8.5157e-02\n  Option 7: computed=7.0678, expected=5.0975, rel_error=3.8653e-01\n  Option 8: computed=0.0228, expected=0.0205, rel_error=1.1375e-01\n  Option 9: computed=2.1142, expected=1.8734, rel_error=1.2854e-01\nValidation: PASSED\n",
+            "stderr": "",
+            "exit_code": 0,
+            "price_lines_sha256": "666ad0297537150e6acdddbcb248185072f36c96514bea721a8ee93caf4b6b08"
+          }
+        ],
+        "runs": [
+          {
+            "sample": "warmup",
+            "variant": "normal",
+            "args": [
+              "numactl",
+              "--physcpubind=0-63",
+              "--membind=0",
+              "black_scholes",
+              "-n",
+              "25000000"
+            ],
+            "environment": {
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_NUM_THREADS": "1"
+            },
+            "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 25000000\nValidation: disabled\nPricing options...\nComputation time: 0.413 ms\nOptions per second: 60575515861\n",
+            "stderr": "",
+            "exit_code": 0,
+            "time_ms": 0.413
+          },
+          {
+            "sample": "warmup",
+            "variant": "disabled",
+            "args": [
+              "numactl",
+              "--physcpubind=0-63",
+              "--membind=0",
+              "black_scholes",
+              "-n",
+              "25000000"
+            ],
+            "environment": {
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_NUM_THREADS": "1"
+            },
+            "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 25000000\nValidation: disabled\nPricing options...\nComputation time: 1.205 ms\nOptions per second: 20754225145\n",
+            "stderr": "",
+            "exit_code": 0,
+            "time_ms": 1.205
+          },
+          {
+            "sample": 1,
+            "variant": "disabled",
+            "args": [
+              "numactl",
+              "--physcpubind=0-63",
+              "--membind=0",
+              "black_scholes",
+              "-n",
+              "25000000"
+            ],
+            "environment": {
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_NUM_THREADS": "1"
+            },
+            "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 25000000\nValidation: disabled\nPricing options...\nComputation time: 1.205 ms\nOptions per second: 20743393437\n",
+            "stderr": "",
+            "exit_code": 0,
+            "time_ms": 1.205
+          },
+          {
+            "sample": 1,
+            "variant": "normal",
+            "args": [
+              "numactl",
+              "--physcpubind=0-63",
+              "--membind=0",
+              "black_scholes",
+              "-n",
+              "25000000"
+            ],
+            "environment": {
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_NUM_THREADS": "1"
+            },
+            "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 25000000\nValidation: disabled\nPricing options...\nComputation time: 0.402 ms\nOptions per second: 62207933751\n",
+            "stderr": "",
+            "exit_code": 0,
+            "time_ms": 0.402
+          },
+          {
+            "sample": 2,
+            "variant": "normal",
+            "args": [
+              "numactl",
+              "--physcpubind=0-63",
+              "--membind=0",
+              "black_scholes",
+              "-n",
+              "25000000"
+            ],
+            "environment": {
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_NUM_THREADS": "1"
+            },
+            "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 25000000\nValidation: disabled\nPricing options...\nComputation time: 0.400 ms\nOptions per second: 62492500900\n",
+            "stderr": "",
+            "exit_code": 0,
+            "time_ms": 0.4
+          },
+          {
+            "sample": 2,
+            "variant": "disabled",
+            "args": [
+              "numactl",
+              "--physcpubind=0-63",
+              "--membind=0",
+              "black_scholes",
+              "-n",
+              "25000000"
+            ],
+            "environment": {
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_NUM_THREADS": "1"
+            },
+            "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 25000000\nValidation: disabled\nPricing options...\nComputation time: 1.206 ms\nOptions per second: 20734619267\n",
+            "stderr": "",
+            "exit_code": 0,
+            "time_ms": 1.206
+          },
+          {
+            "sample": 3,
+            "variant": "disabled",
+            "args": [
+              "numactl",
+              "--physcpubind=0-63",
+              "--membind=0",
+              "black_scholes",
+              "-n",
+              "25000000"
+            ],
+            "environment": {
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_NUM_THREADS": "1"
+            },
+            "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 25000000\nValidation: disabled\nPricing options...\nComputation time: 1.206 ms\nOptions per second: 20729633343\n",
+            "stderr": "",
+            "exit_code": 0,
+            "time_ms": 1.206
+          },
+          {
+            "sample": 3,
+            "variant": "normal",
+            "args": [
+              "numactl",
+              "--physcpubind=0-63",
+              "--membind=0",
+              "black_scholes",
+              "-n",
+              "25000000"
+            ],
+            "environment": {
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_NUM_THREADS": "1"
+            },
+            "stdout": "Black-Scholes Option Pricing Benchmark\nNumber of options: 25000000\nValidation: disabled\nPricing options...\nComputation time: 0.402 ms\nOptions per second: 62129089337\n",
+            "stderr": "",
+            "exit_code": 0,
+            "time_ms": 0.402
+          }
+        ],
+        "executable_sha256": {
+          "normal": "40a5c315373469f3bf832e51edea24aeafdb4ff57e9c572d2c486eba31c6848d",
+          "disabled": "7aa3633f0363fd44af731f6b2f6bc56742ab3c686477f0185f60ec143e538056"
+        },
+        "check_output_patch": "diff --git a/common/results_output.hpp b/common/results_output.hpp\n--- a/common/results_output.hpp\n+++ b/common/results_output.hpp\n@@ -25,6 +25,7 @@\n // Print results for floating-point arrays\n template <typename T>\n void print_results(const std::vector<T>& data, const char* name = \"Result\") {\n+    for (T value : data) printf(\"DIAG_PRICE=%.17g\\n\", static_cast<double>(value));\n     if (data.empty()) {\n         printf(\"=== RESULTS ===\\n\");\n         printf(\"Name: %s\\n\", name);\n",
+        "modified_source_sha256": "d4847e93e17f7ca47ab3ba12f10ecc9114cfa3920f1608027b04037e2b84ecc9",
+        "checked_values": 1031,
+        "maximum_relative_change": 3.5120216242451018e-16,
+        "differing_values": 229,
+        "identical_check_results": false,
+        "median_ms": {
+          "normal": 0.402,
+          "disabled": 1.206
+        }
+      }
+    ],
+    "successful": true,
+    "completed_at": "2026-12-20T09:06:17Z"
+  }
+}
